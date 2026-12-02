@@ -30,7 +30,9 @@ export function StampBig({ design }: { design: StampDesign }) {
       </div>
       {rarity && (
         <span className="rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 px-2.5 py-0.5 text-[11px] font-black text-white shadow">
-          ✨ {rarity} 도장이 나왔어요!{design.rarity === "legend" ? " 선물 하나 더! 🎁" : ""}
+          {design.condition
+            ? `🎯 ${design.condition} 달성! 도전 도장`
+            : `✨ ${rarity} 도장이 나왔어요!${design.rarity === "legend" ? " 선물 하나 더! 🎁" : ""}`}
         </span>
       )}
     </div>

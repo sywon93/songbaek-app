@@ -5,7 +5,7 @@ import { getSignedPhotoUrl } from "@/lib/supabase/storage";
 import { currentStudyDateStr, studyStreak } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
 import { unclaimedRewards } from "@/lib/rewards";
-import { isGoldenBonus } from "@/lib/stampDesigns";
+import { CLASSIC_DESIGN, isGoldenBonus, RANDOM_STAMPS_FROM, stampDesignFor } from "@/lib/stampDesigns";
 import { studyDateLabel } from "@/lib/date";
 import { RealStudentView } from "@/components/student/real/RealStudentView";
 
@@ -72,7 +72,7 @@ export default async function StudentPage() {
       withTimeout(
         supabase
           .from("study_records")
-          .select("id, record_date")
+          .select("id, record_date, study_minutes")
           .eq("student_id", user.id)
           .eq("status", "approved")
           .order("record_date"),
@@ -133,12 +133,27 @@ export default async function StudentPage() {
 
   // 지금까지 받은 모든 도장(시간 순). 도장판에는 마지막 stamp_count 개가 들어갑니다.
   const allAwards = Array.isArray(allAwardsRes?.data) ? allAwardsRes.data : [];
-  const stampIds = [
-    ...doneRecords.map((r) => ({ id: r.id, at: `${r.record_date}T23:59:59+09:00` })),
-    ...allAwards.map((a) => ({ id: a.id, at: a.awarded_at })),
-  ]
-    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
-    .map((x) => x.id);
+  // 12/2 전에 받은 도장은 예전 '참 잘했어요' 도장(도감 제외), 그 뒤부터 랜덤·도전 도장.
+  const randomFromMs = new Date(`${RANDOM_STAMPS_FROM}T00:00:00+09:00`).getTime();
+  const doneDates: string[] = [];
+  const stamps = [
+    ...doneRecords.map((r) => {
+      doneDates.push(r.record_date);
+      const design =
+        r.record_date >= RANDOM_STAMPS_FROM
+          ? stampDesignFor(r.id, { streak: studyStreak(doneDates, r.record_date), minutes: r.study_minutes })
+          : CLASSIC_DESIGN;
+      return { recordId: r.id, designId: design.id, at: `${r.record_date}T23:59:59+09:00` };
+    }),
+    ...allAwards.map((a) => ({
+      recordId: null,
+      designId:
+        new Date(a.awarded_at).getTime() >= randomFromMs ? stampDesignFor(a.id).id : CLASSIC_DESIGN.id,
+      at: a.awarded_at,
+    })),
+  ].sort((x, y) => new Date(x.at).getTime() - new Date(y.at).getTime());
+  const stampDesignIds = stamps.map((x) => x.designId);
+  const todayDesignId = record ? stamps.find((x) => x.recordId === record.id)?.designId : undefined;
   // 수령 기록을 못 불러왔으면 "받을 선물" 알림을 잘못 띄우지 않도록 비워 둡니다.
   const pendingGifts =
     Array.isArray(claimsRes?.data) && !claimsRes.error
@@ -156,7 +171,8 @@ export default async function StudentPage() {
       streak={streak}
       pendingGifts={pendingGifts}
       oldGifts={Array.isArray(oldGiftsRes?.data) ? oldGiftsRes.data : []}
-      stampIds={stampIds}
+      stampDesignIds={stampDesignIds}
+      todayDesignId={todayDesignId}
       goldGifts={goldGifts}
     />
   );

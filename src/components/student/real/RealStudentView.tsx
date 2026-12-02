@@ -25,7 +25,7 @@ import { RealTopBar } from "@/components/RealTopBar";
 import { startNextRound, startToday, submitToday } from "@/lib/actions/study";
 import { formatSeoulDateTime } from "@/lib/date";
 import type { EarnedReward } from "@/lib/rewards";
-import { RARITY_LABEL, STAMP_DESIGNS, stampDesignFor } from "@/lib/stampDesigns";
+import { CLASSIC_DESIGN, RARITY_LABEL, STAMP_DESIGNS, designById, stampDesignFor } from "@/lib/stampDesigns";
 import { StampBig, StampCell } from "@/components/student/StampMark";
 import { friendlyErrorMessage } from "@/components/ui/Toast";
 import type { Database } from "@/lib/supabase/types";
@@ -71,7 +71,8 @@ export function RealStudentView({
   streak,
   pendingGifts,
   oldGifts,
-  stampIds,
+  stampDesignIds,
+  todayDesignId,
   goldGifts,
 }: {
   profile: Profile;
@@ -83,7 +84,8 @@ export function RealStudentView({
   streak: number;
   pendingGifts: EarnedReward[];
   oldGifts: { round: number; stage: number; needed: number }[];
-  stampIds: string[];
+  stampDesignIds: string[];
+  todayDesignId?: string;
   goldGifts: { id: string; label: string }[];
 }) {
   const { stamp_count: stampCount, stamp_goal: stampGoal, round } = profile;
@@ -112,8 +114,8 @@ export function RealStudentView({
   const cells = Array.from({ length: stampGoal }, (_, i) => i < stampCount);
   // 도장판 칸마다 들어갈 도장 디자인: 가장 최근에 받은 도장들(stamp_count 개)을 순서대로.
   const shown = Math.min(stampCount, stampGoal);
-  const boardIds = stampIds.slice(Math.max(0, stampIds.length - stampCount)).slice(0, shown);
-  const boardDesign = (i: number) => (boardIds[i] ? stampDesignFor(boardIds[i]) : STAMP_DESIGNS[0]);
+  const boardIds = stampDesignIds.slice(Math.max(0, stampDesignIds.length - stampCount)).slice(0, shown);
+  const boardDesign = (i: number) => designById(boardIds[i] ?? "classic");
   const tiers = REWARD_TIERS.filter((t) => t.count <= stampGoal);
   const status = record?.status ?? "none";
 
@@ -309,7 +311,7 @@ export function RealStudentView({
           </Modal>
         </section>
 
-        <StampCollection stampIds={stampIds} />
+        <StampCollection designIds={stampDesignIds} />
 
         <RecentAwardsSection awards={recentAwards} />
 
@@ -365,7 +367,7 @@ export function RealStudentView({
                 <CheckCircle2 size={16} />
                 {status === "approved" ? "인증 완료! 도장을 받았어요." : "제출 완료! 도장을 찍고 있어요..."}
               </div>
-              {status === "approved" && <StampBig design={stampDesignFor(record.id)} />}
+              {status === "approved" && <StampBig design={designById(todayDesignId ?? stampDesignFor(record.id).id)} />}
               <div className="flex gap-3">
                 {studyPhotoUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -451,12 +453,11 @@ function GiftAlert({ gifts }: { gifts: { key: string; text: string }[] }) {
 }
 
 // 도장 도감: 지금까지 모은 도장 종류. 안 나온 도장은 ? 로 가려 둡니다.
-function StampCollection({ stampIds }: { stampIds: string[] }) {
-  if (stampIds.length === 0) return null;
+function StampCollection({ designIds }: { designIds: string[] }) {
   const counts = new Map<string, number>();
-  for (const id of stampIds) {
-    const d = stampDesignFor(id);
-    counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
+  for (const id of designIds) {
+    if (id === CLASSIC_DESIGN.id) continue; // 12/2 전 도장은 도감에 안 들어가요.
+    counts.set(id, (counts.get(id) ?? 0) + 1);
   }
   return (
     <section className="rounded-2xl border-2 border-white/70 bg-white/80 p-3 shadow-md backdrop-blur sm:p-4">
@@ -488,12 +489,14 @@ function StampCollection({ stampIds }: { stampIds: string[] }) {
               className="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 px-1 py-2 text-gray-300"
             >
               <span className="text-2xl font-black leading-none">?</span>
-              <span className="mt-1 text-[10px] font-bold">{rarity ? `${rarity} 도장` : "아직 못 모았어요"}</span>
+              <span className="mt-1 text-[10px] font-bold leading-tight">
+                {d.condition ? `🎯 ${d.condition}` : rarity ? `${rarity} 도장` : "아직 못 모았어요"}
+              </span>
             </div>
           );
         })}
       </div>
-      <p className="mt-2 text-center text-[11px] text-gray-400">인증할 때마다 어떤 도장이 나올지 몰라요! 🏆 황금 도장이 나오면 선물 하나 더!</p>
+      <p className="mt-2 text-center text-[11px] text-gray-400">🎯 도전 도장은 조건을 채운 날 받아요. 나머지는 랜덤! 🏆 황금 도장이 나오면 선물 하나 더!</p>
     </section>
   );
 }
