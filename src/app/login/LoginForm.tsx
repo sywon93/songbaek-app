@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { GraduationCap, KeyRound, UserPlus } from "lucide-react";
 import { signInStudent, signUpStudent } from "@/lib/actions/auth";
+import { Songi } from "@/components/student/Songi";
+import { InstallHint } from "@/components/InstallHint";
 
 type Tab = "login" | "signup";
 
@@ -21,13 +23,17 @@ export function LoginForm() {
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-5 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <div className="mb-6 text-center">
-        <p className="text-4xl">🐣</p>
+        <Songi mood="happy" size={84} className="mx-auto" />
         <h1 className="mt-2 text-xl font-bold text-purple-700">
-          자기주도학습 도장판
+          송백실 도장판
         </h1>
         <p className="mt-1 text-sm text-gray-500">
           공부를 인증하면 바로 도장! 3·5·7개마다 선물을 받아요 🎁
         </p>
+      </div>
+
+      <div className="mb-4">
+        <InstallHint />
       </div>
 
       <div className="rounded-2xl border-2 border-white/70 bg-white/85 p-4 shadow-md backdrop-blur">

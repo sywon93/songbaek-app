@@ -27,6 +27,7 @@ import type { EarnedReward } from "@/lib/rewards";
 import { CLASSIC_DESIGN, RARITY_LABEL, STAMP_DESIGNS, designById, stampDesignFor } from "@/lib/stampDesigns";
 import { StampBig, StampCell } from "@/components/student/StampMark";
 import { Songi, type SongiMood } from "@/components/student/Songi";
+import { InstallHint } from "@/components/InstallHint";
 import { friendlyErrorMessage } from "@/components/ui/Toast";
 import type { Database } from "@/lib/supabase/types";
 
@@ -138,6 +139,7 @@ export function RealStudentView({
     <div>
       <RealTopBar name={profile.name} roleLabel="학생" />
       <main className="mx-auto max-w-2xl space-y-4 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 sm:px-4">
+        <InstallHint />
         <AddToHomeScreenTip />
         <div className="flex items-center gap-3 rounded-2xl border-2 border-white/70 bg-white/70 p-4 shadow-md backdrop-blur">
           <div className="min-w-0 flex-1">
