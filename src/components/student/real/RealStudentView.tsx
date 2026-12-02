@@ -69,6 +69,7 @@ export function RealStudentView({
   recentAwards,
   streak,
   pendingGifts,
+  oldGifts,
 }: {
   profile: Profile;
   record: StudyRecord | null;
@@ -78,6 +79,7 @@ export function RealStudentView({
   recentAwards: StampAward[] | null | undefined;
   streak: number;
   pendingGifts: EarnedReward[];
+  oldGifts: { round: number; stage: number; needed: number }[];
 }) {
   const { stamp_count: stampCount, stamp_goal: stampGoal, round } = profile;
   const achieved = stampCount >= stampGoal;
@@ -137,7 +139,14 @@ export function RealStudentView({
           </p>
         </div>
 
-        {pendingGifts.length > 0 && <GiftAlert gifts={pendingGifts} />}
+        {pendingGifts.length + oldGifts.length > 0 && (
+          <GiftAlert
+            gifts={[
+              ...oldGifts.map((g) => ({ key: `old:${g.round}:${g.stage}`, text: `지난 도장판 ${g.needed}개` })),
+              ...pendingGifts.map((g) => ({ key: `${g.round}:${g.stage}`, text: `${g.round}회차 · 도장 ${g.count}개` })),
+            ]}
+          />
+        )}
 
         {error && (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-500">
@@ -399,7 +408,7 @@ function RecentAwardsSection({ awards }: { awards: StampAward[] | null | undefin
 
 // 받을 자격이 생겼는데 아직 안 받아 간 선물. 선생님이 "선물 수령 체크"에서
 // 체크하면 사라집니다.
-function GiftAlert({ gifts }: { gifts: EarnedReward[] }) {
+function GiftAlert({ gifts }: { gifts: { key: string; text: string }[] }) {
   return (
     <section className="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 p-4 shadow-md">
       <p className="flex items-center gap-1.5 text-base font-bold text-amber-800">
@@ -408,10 +417,10 @@ function GiftAlert({ gifts }: { gifts: EarnedReward[] }) {
       <div className="mt-2 flex flex-wrap gap-1.5">
         {gifts.map((g) => (
           <span
-            key={`${g.round}:${g.stage}`}
+            key={g.key}
             className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-amber-700 shadow-sm"
           >
-            🎁 {g.round}회차 · 도장 {g.count}개
+            🎁 {g.text}
           </span>
         ))}
       </div>

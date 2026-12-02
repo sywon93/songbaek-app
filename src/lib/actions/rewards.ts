@@ -53,3 +53,36 @@ export async function setRewardClaim(
   if (error) return { ok: false, message: `해제하지 못했어요: ${error.message}` };
   return { ok: true };
 }
+
+/** 지난 시즌(7·15·20개) 선물 수령 체크/해제. season1_rewards 행의 claimed_at 을 바꿉니다. */
+export async function setSeason1Claim(
+  studentId: string,
+  round: number,
+  stage: number,
+  claimed: boolean,
+): Promise<RewardClaimResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "로그인이 필요해요." };
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  if (profile?.role !== "admin") return { ok: false, message: "관리자만 가능한 작업이에요." };
+
+  const claimedAt = claimed ? new Date().toISOString() : null;
+  const { data, error } = await supabase
+    .from("season1_rewards")
+    .update({ claimed_at: claimedAt, claimed_by: claimed ? user.id : null })
+    .eq("student_id", studentId)
+    .eq("round", round)
+    .eq("stage", stage)
+    .select("claimed_at")
+    .maybeSingle();
+  if (error) return { ok: false, message: `저장하지 못했어요: ${error.message}` };
+  if (!data) return { ok: false, message: "해당 선물 기록을 찾지 못했어요." };
+  return { ok: true, claimedAt: data.claimed_at ?? undefined };
+}

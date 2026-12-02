@@ -51,6 +51,16 @@ export default async function AdminPage() {
       { data: null },
     ),
   ]);
+  // 지난 시즌(7·15·20개) 선물 중 아직 체크 안 된 것.
+  const oldRes = await withTimeout(
+    supabase.from("season1_rewards").select("student_id").is("claimed_at", null),
+    HOME_QUERY_TIMEOUT_MS,
+    { data: null, error: null },
+  );
+  const oldPending = new Map<string, number>();
+  for (const o of oldRes.error ? [] : (oldRes.data ?? [])) {
+    oldPending.set(o.student_id, (oldPending.get(o.student_id) ?? 0) + 1);
+  }
 
   const todayStatus = new Map<string, RecordStatus>(
     (recordsRes.data ?? []).map((r) => [r.student_id, r.status as RecordStatus]),
@@ -66,7 +76,9 @@ export default async function AdminPage() {
     ? students
         .map((s) => ({
           name: s.name,
-          count: unclaimedRewards(s, claims.filter((c) => c.student_id === s.id)).length,
+          count:
+            unclaimedRewards(s, claims.filter((c) => c.student_id === s.id)).length +
+            (oldPending.get(s.id) ?? 0),
         }))
         .filter((g) => g.count > 0)
     : [];

@@ -4,37 +4,88 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Gift, Search } from "lucide-react";
 import { RealTopBar } from "@/components/RealTopBar";
-import { setRewardClaim } from "@/lib/actions/rewards";
+import { setRewardClaim, setSeason1Claim } from "@/lib/actions/rewards";
 import { formatSeoulDate } from "@/lib/date";
-import { earnedRewards, rewardKey, type EarnedReward } from "@/lib/rewards";
+import { earnedRewards } from "@/lib/rewards";
 import type { Database } from "@/lib/supabase/types";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type StudentRow = Pick<Profile, "id" | "name" | "username" | "round" | "stamp_count" | "stamp_goal">;
 type Claim = Pick<Database["public"]["Tables"]["reward_claims"]["Row"], "student_id" | "round" | "stage" | "claimed_at">;
+type OldReward = Pick<
+  Database["public"]["Tables"]["season1_rewards"]["Row"],
+  "student_id" | "round" | "stage" | "needed" | "rounded_up" | "claimed_at"
+>;
+
+// 한 학생이 받을 선물 한 칸. 지난 시즌(7·15·20)과 새 시즌(3·5·7)을 한 줄에 같이 보여줍니다.
+interface GiftItem {
+  key: string;
+  old: boolean;
+  round: number;
+  stage: number;
+  label: string;
+}
+
+const itemKey = (old: boolean, studentId: string, round: number, stage: number) =>
+  `${old ? "old" : "new"}:${studentId}:${round}:${stage}`;
 
 export function AdminRewardsView({
   admin,
   students,
   claims,
+  oldRewards,
   loadError,
 }: {
   admin: Profile;
   students: StudentRow[];
   claims: Claim[];
+  oldRewards: OldReward[];
   loadError: string | null;
 }) {
   // key → 받은 시각. 체크/해제 결과를 이 상태에만 반영해 페이지 전체를 다시 불러오지 않습니다.
-  const [claimed, setClaimed] = useState<Map<string, string>>(
-    () => new Map(claims.map((c) => [rewardKey(c.student_id, c.round, c.stage), c.claimed_at])),
-  );
+  const [claimed, setClaimed] = useState<Map<string, string>>(() => {
+    const m = new Map<string, string>();
+    for (const c of claims) m.set(itemKey(false, c.student_id, c.round, c.stage), c.claimed_at);
+    for (const o of oldRewards) if (o.claimed_at) m.set(itemKey(true, o.student_id, o.round, o.stage), o.claimed_at);
+    return m;
+  });
+
+  const itemsByStudent = useMemo(() => {
+    const map = new Map<string, GiftItem[]>();
+    for (const o of oldRewards) {
+      const list = map.get(o.student_id) ?? [];
+      list.push({
+        key: itemKey(true, o.student_id, o.round, o.stage),
+        old: true,
+        round: o.round,
+        stage: o.stage,
+        label: `지난 시즌 ${o.round}회차 ${o.needed}개${o.rounded_up ? " (올림)" : ""}`,
+      });
+      map.set(o.student_id, list);
+    }
+    for (const s of students) {
+      const list = map.get(s.id) ?? [];
+      for (const r of earnedRewards(s)) {
+        list.push({
+          key: itemKey(false, s.id, r.round, r.stage),
+          old: false,
+          round: r.round,
+          stage: r.stage,
+          label: `${r.round}회차 ${r.count}개`,
+        });
+      }
+      map.set(s.id, list);
+    }
+    return map;
+  }, [students, oldRewards]);
+
   // 처음 열었을 때 미수령이 있던 학생. 체크하자마자 카드가 사라지면 실수로 눌렀을 때 되돌리기 어려워서
   // "안 받은 학생" 보기에서도 이 학생들은 새로고침 전까지 남겨 둡니다.
   const [initiallyPending] = useState(
     () =>
       new Set(
         students
-          .filter((s) => earnedRewards(s).some((r) => !claimed.has(rewardKey(s.id, r.round, r.stage))))
+          .filter((s) => (itemsByStudent.get(s.id) ?? []).some((it) => !claimed.has(it.key)))
           .map((s) => s.id),
       ),
   );
@@ -42,15 +93,11 @@ export function AdminRewardsView({
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(loadError);
 
-  const rows = useMemo(
-    () =>
-      students.map((s) => {
-        const earned = earnedRewards(s);
-        const pending = earned.filter((r) => !claimed.has(rewardKey(s.id, r.round, r.stage))).length;
-        return { student: s, earned, pending };
-      }),
-    [students, claimed],
-  );
+  const rows = students.map((s) => {
+    const items = itemsByStudent.get(s.id) ?? [];
+    const pending = items.filter((it) => !claimed.has(it.key)).length;
+    return { student: s, items, pending };
+  });
   const totalPending = rows.reduce((n, r) => n + r.pending, 0);
   const pendingStudents = rows.filter((r) => r.pending > 0).length;
 
@@ -61,20 +108,20 @@ export function AdminRewardsView({
     // 체크할 때마다 순서가 바뀌지 않도록 처음 상태 기준으로만 미수령 학생을 위로 올립니다.
     .sort((a, b) => Number(initiallyPending.has(b.student.id)) - Number(initiallyPending.has(a.student.id)));
 
-  const toggle = (studentId: string, reward: EarnedReward) => {
-    const key = rewardKey(studentId, reward.round, reward.stage);
-    const next = !claimed.has(key);
-    const prevAt = claimed.get(key);
+  const toggle = (studentId: string, item: GiftItem) => {
+    const next = !claimed.has(item.key);
+    const prevAt = claimed.get(item.key);
     const apply = (at: string | undefined) =>
       setClaimed((m) => {
         const copy = new Map(m);
-        if (at) copy.set(key, at);
-        else copy.delete(key);
+        if (at) copy.set(item.key, at);
+        else copy.delete(item.key);
         return copy;
       });
     setError(null);
     apply(next ? new Date().toISOString() : undefined);
-    return setRewardClaim(studentId, reward.round, reward.stage, next).then((res) => {
+    const save = item.old ? setSeason1Claim : setRewardClaim;
+    return save(studentId, item.round, item.stage, next).then((res) => {
       if (!res.ok) {
         apply(prevAt);
         setError(res.message ?? "저장하지 못했어요. 잠시 후 다시 시도해주세요.");
@@ -103,7 +150,9 @@ export function AdminRewardsView({
             아직 안 받아 간 선물 {totalPending}개 · 학생 {pendingStudents}명
           </p>
           <p className="mt-1 text-xs text-gray-400">
-            도장 7·15·20개마다 선물이 생겨요. 선물을 건넨 칸을 누르면 받음으로 바뀌고, 다시 누르면 취소돼요.
+            <b className="text-violet-500">지난 시즌</b>은 12/2까지 모은 도장(7·15·20개, 2개 이내 올림),
+            나머지는 새 도장판(3·5·7개) 선물이에요. 건넨 칸을 누르면 받음, 다시 누르면 취소돼요.
+            이미 줬는데 체크를 못 한 선물도 여기서 눌러 주세요.
           </p>
         </div>
 
@@ -137,7 +186,7 @@ export function AdminRewardsView({
         {error && <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-600">{error}</p>}
 
         <section className="space-y-2.5">
-          {visible.map(({ student, earned, pending }) => (
+          {visible.map(({ student, items, pending }) => (
             <div
               key={student.id}
               className="rounded-2xl border-2 border-white/70 bg-white/85 p-3.5 shadow-md backdrop-blur"
@@ -152,17 +201,16 @@ export function AdminRewardsView({
                   {pending > 0 && <span className="ml-1.5 font-bold text-amber-600">미수령 {pending}</span>}
                 </p>
               </div>
-              {earned.length === 0 ? (
+              {items.length === 0 ? (
                 <p className="mt-2 text-xs text-gray-400">아직 받을 선물이 없어요.</p>
               ) : (
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {earned.map((r) => (
+                  {items.map((it) => (
                     <RewardChip
-                      key={`${r.round}-${r.stage}`}
-                      reward={r}
-                      showRound={student.round > 1}
-                      claimedAt={claimed.get(rewardKey(student.id, r.round, r.stage))}
-                      onToggle={() => toggle(student.id, r)}
+                      key={it.key}
+                      item={it}
+                      claimedAt={claimed.get(it.key)}
+                      onToggle={() => toggle(student.id, it)}
                     />
                   ))}
                 </div>
@@ -181,18 +229,15 @@ export function AdminRewardsView({
 }
 
 function RewardChip({
-  reward,
-  showRound,
+  item,
   claimedAt,
   onToggle,
 }: {
-  reward: EarnedReward;
-  showRound: boolean;
+  item: GiftItem;
   claimedAt: string | undefined;
   onToggle: () => Promise<void>;
 }) {
   const [pending, startTransition] = useTransition();
-  const label = `${showRound ? `${reward.round}회차 ` : ""}${reward.label} (${reward.count}개)`;
   return (
     <button
       type="button"
@@ -202,11 +247,13 @@ function RewardChip({
       className={`flex min-h-10 items-center gap-1 rounded-full border-2 px-3 py-1.5 text-xs font-bold transition active:scale-[0.97] disabled:opacity-60 ${
         claimedAt
           ? "border-green-200 bg-green-50 text-green-700"
-          : "border-amber-300 bg-amber-50 text-amber-700"
+          : item.old
+            ? "border-violet-300 bg-violet-50 text-violet-700"
+            : "border-amber-300 bg-amber-50 text-amber-700"
       }`}
     >
       {claimedAt ? <Check size={13} /> : <Gift size={13} />}
-      {label}
+      {item.label}
       <span className="font-medium opacity-75">
         {claimedAt ? `받음 · ${formatSeoulDate(claimedAt)}` : "미수령"}
       </span>

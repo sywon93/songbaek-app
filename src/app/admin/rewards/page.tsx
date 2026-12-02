@@ -20,7 +20,7 @@ export default async function AdminRewardsPage() {
   if (!profile) redirect("/login/admin");
   if (profile.role !== "admin") redirect(`/${profile.role}`);
 
-  const [studentsRes, claimsRes] = await Promise.all([
+  const [studentsRes, claimsRes, oldRes] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, name, username, round, stamp_count, stamp_goal")
@@ -28,6 +28,11 @@ export default async function AdminRewardsPage() {
       .eq("is_approved", true)
       .order("username"),
     supabase.from("reward_claims").select("student_id, round, stage, claimed_at"),
+    supabase
+      .from("season1_rewards")
+      .select("student_id, round, stage, needed, rounded_up, claimed_at")
+      .order("round")
+      .order("stage"),
   ]);
 
   return (
@@ -35,7 +40,8 @@ export default async function AdminRewardsPage() {
       admin={profile}
       students={studentsRes.data ?? []}
       claims={claimsRes.data ?? []}
-      loadError={claimsRes.error ? "선물 수령 기록을 불러오지 못했어요. 새로고침해 주세요." : null}
+      oldRewards={oldRes.data ?? []}
+      loadError={claimsRes.error || oldRes.error ? "선물 수령 기록을 불러오지 못했어요. 새로고침해 주세요." : null}
     />
   );
 }

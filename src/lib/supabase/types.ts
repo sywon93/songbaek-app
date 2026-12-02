@@ -178,6 +178,28 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["reward_claims"]["Insert"]>;
         Relationships: [];
       };
+      season1_rewards: {
+        Row: {
+          student_id: string;
+          round: number;
+          stage: number;
+          needed: number;
+          rounded_up: boolean;
+          claimed_at: string | null;
+          claimed_by: string | null;
+        };
+        Insert: {
+          student_id: string;
+          round: number;
+          stage: number;
+          needed: number;
+          rounded_up?: boolean;
+          claimed_at?: string | null;
+          claimed_by?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["season1_rewards"]["Insert"]>;
+        Relationships: [];
+      };
       notices: {
         Row: {
           id: string;

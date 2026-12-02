@@ -46,7 +46,7 @@ export default async function StudentPage() {
   since.setUTCDate(since.getUTCDate() - 120);
 
   // 부가 조회들: 하나라도 느리거나 실패해도 홈 화면은 뜨도록 각각 timeout + 빈 값 처리.
-  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes] =
+  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes] =
     await Promise.all([
       withTimeout(getSignedPhotoUrl(supabase, record?.planner_photo_url), HOME_QUERY_TIMEOUT_MS, null),
       withTimeout(getSignedPhotoUrl(supabase, record?.study_photo_url), HOME_QUERY_TIMEOUT_MS, null),
@@ -86,6 +86,18 @@ export default async function StudentPage() {
         HOME_QUERY_TIMEOUT_MS,
         { data: null, error: null },
       ),
+      // 지난 시즌(12/2까지, 7·15·20개) 선물 중 아직 안 받아 간 것.
+      withTimeout(
+        supabase
+          .from("season1_rewards")
+          .select("round, stage, needed")
+          .eq("student_id", user.id)
+          .is("claimed_at", null)
+          .order("round")
+          .order("stage"),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null, error: null },
+      ),
     ]);
 
   // RPC/조회 결과가 실패·타임아웃하면 data 가 null 이거나 예상 밖의 형태일 수
@@ -110,6 +122,7 @@ export default async function StudentPage() {
       recentAwards={recentAwards}
       streak={streak}
       pendingGifts={pendingGifts}
+      oldGifts={Array.isArray(oldGiftsRes?.data) ? oldGiftsRes.data : []}
     />
   );
 }
