@@ -74,6 +74,7 @@ export function RealStudentView({
   stampDesignIds,
   todayDesignId,
   goldGifts,
+  pastBoards,
 }: {
   profile: Profile;
   record: StudyRecord | null;
@@ -87,6 +88,7 @@ export function RealStudentView({
   stampDesignIds: string[];
   todayDesignId?: string;
   goldGifts: { id: string; label: string }[];
+  pastBoards: PastBoard[];
 }) {
   const { stamp_count: stampCount, stamp_goal: stampGoal, round } = profile;
   const achieved = stampCount >= stampGoal;
@@ -312,6 +314,7 @@ export function RealStudentView({
         </section>
 
         <StampCollection designIds={stampDesignIds} />
+        <PastBoards boards={pastBoards} total={stampDesignIds.length} />
 
         <RecentAwardsSection awards={recentAwards} />
 
@@ -449,6 +452,74 @@ function GiftAlert({ gifts }: { gifts: { key: string; text: string }[] }) {
         <MapPin size={13} /> 1학년부 교무실(본관 2층)로 와서 받아 가세요 · 평일 08:00~17:00
       </p>
     </section>
+  );
+}
+
+interface PastBoard {
+  round: number;
+  goal: number;
+  count: number;
+  gifts: { needed: number; roundedUp: boolean; claimed: boolean }[];
+}
+
+// 지난 도장판(12/1까지, 20칸 판). 접어 두었다가 누르면 펼쳐져요.
+function PastBoards({ boards, total }: { boards: PastBoard[]; total: number }) {
+  if (boards.length === 0) return null;
+  const pastStamps = boards.reduce((n, b) => n + b.count, 0);
+  return (
+    <details className="group rounded-2xl border-2 border-white/70 bg-white/80 p-3 shadow-md backdrop-blur sm:p-4">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2">
+        <span className="text-base font-bold text-rose-600">📚 지난 도장판 {boards.length}판</span>
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-gray-500">
+          지금까지 도장 총 {total}개
+          <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-500 group-open:hidden">펼치기</span>
+          <span className="hidden rounded-full bg-gray-100 px-2 py-0.5 group-open:inline">접기</span>
+        </span>
+      </summary>
+      <p className="mt-1 text-[11px] text-gray-400">12월 1일까지 모은 도장 {pastStamps}개 · 7·15·20개마다 선물</p>
+      <div className="mt-3 space-y-3">
+        {boards.map((b) => {
+          const giftAt = new Map(b.gifts.map((g) => [g.needed, g]));
+          return (
+            <div key={b.round} className="rounded-xl bg-rose-50/60 p-2.5">
+              <p className="mb-1.5 text-xs font-bold text-gray-700">
+                {b.round}회차 · {b.count}/{b.goal}
+                {b.count >= b.goal && <span className="ml-1 text-rose-500">완성 🎉</span>}
+              </p>
+              <div className="grid grid-cols-10 gap-1">
+                {Array.from({ length: b.goal }, (_, i) => {
+                  const n = i + 1;
+                  const gift = giftAt.get(n);
+                  return (
+                    <div
+                      key={n}
+                      className={`relative flex aspect-square items-center justify-center rounded-md text-[13px] ${
+                        i < b.count ? "-rotate-6 border border-red-300 bg-white" : "border border-dashed border-gray-200 bg-white/60"
+                      }`}
+                    >
+                      {i < b.count ? "💮" : <span className="text-[9px] text-gray-300">{n}</span>}
+                      {gift && <span className="absolute -right-1 -top-1.5 text-[10px]">🎁</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              {b.gifts.length > 0 && (
+                <p className="mt-1.5 flex flex-wrap gap-1 text-[10px] font-semibold">
+                  {b.gifts.map((g) => (
+                    <span
+                      key={g.needed}
+                      className={`rounded-full px-2 py-0.5 ${g.claimed ? "bg-green-50 text-green-600" : "bg-amber-100 text-amber-700"}`}
+                    >
+                      🎁 {g.needed}개{g.roundedUp ? "(올림)" : ""} · {g.claimed ? "받음" : "받으러 오세요!"}
+                    </span>
+                  ))}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </details>
   );
 }
 

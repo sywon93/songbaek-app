@@ -194,6 +194,20 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["golden_bonus_claims"]["Insert"]>;
         Relationships: [];
       };
+      season1_snapshot: {
+        Row: {
+          student_id: string;
+          name: string;
+          username: string | null;
+          round: number;
+          stamp_count: number;
+          stamp_goal: number;
+          taken_at: string;
+        };
+        Insert: Database["public"]["Tables"]["season1_snapshot"]["Row"];
+        Update: Partial<Database["public"]["Tables"]["season1_snapshot"]["Row"]>;
+        Relationships: [];
+      };
       season1_rewards: {
         Row: {
           student_id: string;

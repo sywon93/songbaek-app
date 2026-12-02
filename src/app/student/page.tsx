@@ -44,7 +44,7 @@ export default async function StudentPage() {
   const record = recordRes.data ?? null;
 
   // 부가 조회들: 하나라도 느리거나 실패해도 홈 화면은 뜨도록 각각 timeout + 빈 값 처리.
-  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes, allAwardsRes, goldClaimsRes] =
+  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes, allAwardsRes, goldClaimsRes, snapRes, oldAllRes] =
     await Promise.all([
       withTimeout(getSignedPhotoUrl(supabase, record?.planner_photo_url), HOME_QUERY_TIMEOUT_MS, null),
       withTimeout(getSignedPhotoUrl(supabase, record?.study_photo_url), HOME_QUERY_TIMEOUT_MS, null),
@@ -111,6 +111,24 @@ export default async function StudentPage() {
         HOME_QUERY_TIMEOUT_MS,
         { data: null, error: null },
       ),
+      // 지난 도장판(12/1까지, 20칸 판) 보관용
+      withTimeout(
+        supabase
+          .from("season1_snapshot")
+          .select("round, stamp_count, stamp_goal")
+          .eq("student_id", user.id)
+          .maybeSingle(),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null, error: null },
+      ),
+      withTimeout(
+        supabase
+          .from("season1_rewards")
+          .select("round, needed, rounded_up, claimed_at")
+          .eq("student_id", user.id),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null, error: null },
+      ),
     ]);
 
   // RPC/조회 결과가 실패·타임아웃하면 data 가 null 이거나 예상 밖의 형태일 수
@@ -154,6 +172,23 @@ export default async function StudentPage() {
   ].sort((x, y) => new Date(x.at).getTime() - new Date(y.at).getTime());
   const stampDesignIds = stamps.map((x) => x.designId);
   const todayDesignId = record ? stamps.find((x) => x.recordId === record.id)?.designId : undefined;
+  // 지난 도장판: 1회차 ~ 마지막 회차(마지막 판은 12/1 당시 모은 만큼).
+  const snap = snapRes?.error ? null : (snapRes?.data ?? null);
+  const oldAll = Array.isArray(oldAllRes?.data) && !oldAllRes.error ? oldAllRes.data : [];
+  const pastBoards = snap
+    ? Array.from({ length: snap.round }, (_, i) => {
+        const round = i + 1;
+        return {
+          round,
+          goal: snap.stamp_goal,
+          count: round < snap.round ? snap.stamp_goal : snap.stamp_count,
+          gifts: oldAll
+            .filter((g) => g.round === round)
+            .map((g) => ({ needed: g.needed, roundedUp: g.rounded_up, claimed: Boolean(g.claimed_at) })),
+        };
+      }).filter((b) => b.count > 0)
+    : [];
+
   // 수령 기록을 못 불러왔으면 "받을 선물" 알림을 잘못 띄우지 않도록 비워 둡니다.
   const pendingGifts =
     Array.isArray(claimsRes?.data) && !claimsRes.error
@@ -174,6 +209,7 @@ export default async function StudentPage() {
       stampDesignIds={stampDesignIds}
       todayDesignId={todayDesignId}
       goldGifts={goldGifts}
+      pastBoards={pastBoards}
     />
   );
 }
