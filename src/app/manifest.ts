@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "자기주도학습 도장판",
-    short_name: "도장판",
+    name: "송백실 도장판",
+    short_name: "송백실",
     description: "고등학교 1학년 자기주도학습 독려 앱",
     start_url: "/",
     display: "standalone",

@@ -6,6 +6,7 @@ import { currentStudyDateStr, studyStreak } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
 import { unclaimedRewards } from "@/lib/rewards";
 import { streakMessage } from "@/lib/streakMessage";
+import { songiMood } from "@/components/student/Songi";
 import { CLASSIC_DESIGN, isGoldenBonus, RANDOM_STAMPS_FROM, stampDesignFor } from "@/lib/stampDesigns";
 import { studyDateLabel } from "@/lib/date";
 import { RealStudentView } from "@/components/student/real/RealStudentView";
@@ -216,6 +217,7 @@ export default async function StudentPage() {
       notices={notices}
       recentAwards={recentAwards}
       streakText={streakText}
+      mood={songiMood(lastDone === date, streak, daysAway)}
       pendingGifts={pendingGifts}
       oldGifts={Array.isArray(oldGiftsRes?.data) ? oldGiftsRes.data : []}
       stampDesignIds={stampDesignIds}

@@ -26,6 +26,7 @@ import { formatSeoulDateTime } from "@/lib/date";
 import type { EarnedReward } from "@/lib/rewards";
 import { CLASSIC_DESIGN, RARITY_LABEL, STAMP_DESIGNS, designById, stampDesignFor } from "@/lib/stampDesigns";
 import { StampBig, StampCell } from "@/components/student/StampMark";
+import { Songi, type SongiMood } from "@/components/student/Songi";
 import { friendlyErrorMessage } from "@/components/ui/Toast";
 import type { Database } from "@/lib/supabase/types";
 
@@ -68,6 +69,7 @@ export function RealStudentView({
   notices,
   recentAwards,
   streakText,
+  mood,
   pendingGifts,
   oldGifts,
   stampDesignIds,
@@ -82,6 +84,7 @@ export function RealStudentView({
   notices: NoticePreview[] | null | undefined;
   recentAwards: StampAward[] | null | undefined;
   streakText: string;
+  mood: SongiMood;
   pendingGifts: EarnedReward[];
   oldGifts: { round: number; stage: number; needed: number }[];
   stampDesignIds: string[];
@@ -136,16 +139,19 @@ export function RealStudentView({
       <RealTopBar name={profile.name} roleLabel="학생" />
       <main className="mx-auto max-w-2xl space-y-4 px-3 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4 sm:px-4">
         <AddToHomeScreenTip />
-        <div className="rounded-2xl border-2 border-white/70 bg-white/70 p-4 shadow-md backdrop-blur">
-          <h1 className="text-lg font-bold text-purple-700">
-            안녕하세요, {profile.name}님! 👋
-          </h1>
-          <p className="text-sm text-gray-500">
-            학번 {profile.username ?? "미지정"} · 오늘도 화이팅! 🌸
-          </p>
-          <p className="mt-2 inline-flex items-center gap-1 rounded-2xl bg-orange-50 px-2.5 py-1 text-xs font-bold leading-snug text-orange-600">
-            {streakText}
-          </p>
+        <div className="flex items-center gap-3 rounded-2xl border-2 border-white/70 bg-white/70 p-4 shadow-md backdrop-blur">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg font-bold text-purple-700">
+              안녕하세요, {profile.name}님! 👋
+            </h1>
+            <p className="text-sm text-gray-500">
+              학번 {profile.username ?? "미지정"} · 오늘도 화이팅! 🌸
+            </p>
+            <p className="mt-2 inline-flex items-center gap-1 rounded-2xl bg-orange-50 px-2.5 py-1 text-xs font-bold leading-snug text-orange-600">
+              {streakText}
+            </p>
+          </div>
+          <Songi mood={mood} size={76} className="shrink-0" />
         </div>
 
         {pendingGifts.length + oldGifts.length + goldGifts.length > 0 && (
