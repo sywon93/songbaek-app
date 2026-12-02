@@ -86,3 +86,35 @@ export async function setSeason1Claim(
   if (!data) return { ok: false, message: "해당 선물 기록을 찾지 못했어요." };
   return { ok: true, claimedAt: data.claimed_at ?? undefined };
 }
+
+/** 황금 도장 보너스 선물 수령 체크/해제(학습 기록 id 기준). round/stage 자리는 쓰지 않아요. */
+export async function setGoldenClaim(
+  studentId: string,
+  recordId: string,
+  claimed: boolean,
+): Promise<RewardClaimResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "로그인이 필요해요." };
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+  if (profile?.role !== "admin") return { ok: false, message: "관리자만 가능한 작업이에요." };
+
+  if (claimed) {
+    const { data, error } = await supabase
+      .from("golden_bonus_claims")
+      .upsert({ record_id: recordId, student_id: studentId }, { onConflict: "record_id", ignoreDuplicates: true })
+      .select("claimed_at")
+      .maybeSingle();
+    if (error) return { ok: false, message: `저장하지 못했어요: ${error.message}` };
+    return { ok: true, claimedAt: data?.claimed_at ?? new Date().toISOString() };
+  }
+  const { error } = await supabase.from("golden_bonus_claims").delete().eq("record_id", recordId);
+  if (error) return { ok: false, message: `해제하지 못했어요: ${error.message}` };
+  return { ok: true };
+}

@@ -28,9 +28,20 @@ export const STAMP_DESIGNS: StampDesign[] = [
   { id: "muscle", text: "노력상", emoji: "💪", rarity: "common", weight: 10, color: "text-sky-600 border-sky-400", bg: "from-sky-50 to-blue-100" },
   { id: "party", text: "대단해요", emoji: "🎉", rarity: "common", weight: 10, color: "text-pink-500 border-pink-400", bg: "from-pink-50 to-fuchsia-100" },
   { id: "brain", text: "천재다", emoji: "🧠", rarity: "rare", weight: 4, color: "text-indigo-600 border-indigo-500", bg: "from-indigo-100 to-violet-200" },
-  { id: "crown", text: "공부왕", emoji: "👑", rarity: "rare", weight: 4, color: "text-yellow-600 border-yellow-500", bg: "from-yellow-100 to-amber-200" },
-  { id: "gold", text: "황금 도장", emoji: "🏆", rarity: "legend", weight: 2, color: "text-amber-700 border-amber-500", bg: "from-yellow-200 via-amber-200 to-yellow-300" },
+  { id: "crown", text: "공부왕", emoji: "👑", rarity: "rare", weight: 3, color: "text-yellow-600 border-yellow-500", bg: "from-yellow-100 to-amber-200" },
+  { id: "gold", text: "황금 도장", emoji: "🏆", rarity: "legend", weight: 3, color: "text-amber-700 border-amber-500", bg: "from-yellow-200 via-amber-200 to-yellow-300" },
 ];
+
+/**
+ * 황금 도장(전설)이 나오면 선물 하나 더! 이 날짜(학습일) 이후의 인증 도장부터 적용.
+ * (선생님이 주는 선물 도장은 제외 — 공부 인증 도장만)
+ */
+export const GOLDEN_BONUS_FROM = "2026-12-02";
+export const GOLDEN_DESIGN_ID = "gold";
+
+export function isGoldenBonus(record: { id: string; record_date: string }): boolean {
+  return record.record_date >= GOLDEN_BONUS_FROM && stampDesignFor(record.id).id === GOLDEN_DESIGN_ID;
+}
 
 export const RARITY_LABEL: Record<StampRarity, string> = {
   common: "",

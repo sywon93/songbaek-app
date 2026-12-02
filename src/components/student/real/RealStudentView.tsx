@@ -72,6 +72,7 @@ export function RealStudentView({
   pendingGifts,
   oldGifts,
   stampIds,
+  goldGifts,
 }: {
   profile: Profile;
   record: StudyRecord | null;
@@ -83,6 +84,7 @@ export function RealStudentView({
   pendingGifts: EarnedReward[];
   oldGifts: { round: number; stage: number; needed: number }[];
   stampIds: string[];
+  goldGifts: { id: string; label: string }[];
 }) {
   const { stamp_count: stampCount, stamp_goal: stampGoal, round } = profile;
   const achieved = stampCount >= stampGoal;
@@ -146,11 +148,12 @@ export function RealStudentView({
           </p>
         </div>
 
-        {pendingGifts.length + oldGifts.length > 0 && (
+        {pendingGifts.length + oldGifts.length + goldGifts.length > 0 && (
           <GiftAlert
             gifts={[
               ...oldGifts.map((g) => ({ key: `old:${g.round}:${g.stage}`, text: `지난 도장판 ${g.needed}개` })),
               ...pendingGifts.map((g) => ({ key: `${g.round}:${g.stage}`, text: `${g.round}회차 · 도장 ${g.count}개` })),
+              ...goldGifts.map((g) => ({ key: `gold:${g.id}`, text: `🏆 황금 도장 보너스 (${g.label})` })),
             ]}
           />
         )}
@@ -490,7 +493,7 @@ function StampCollection({ stampIds }: { stampIds: string[] }) {
           );
         })}
       </div>
-      <p className="mt-2 text-center text-[11px] text-gray-400">인증할 때마다 어떤 도장이 나올지 몰라요! 전설의 황금 도장을 찾아봐요 🏆</p>
+      <p className="mt-2 text-center text-[11px] text-gray-400">인증할 때마다 어떤 도장이 나올지 몰라요! 🏆 황금 도장이 나오면 선물 하나 더!</p>
     </section>
   );
 }

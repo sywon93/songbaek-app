@@ -178,6 +178,22 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["reward_claims"]["Insert"]>;
         Relationships: [];
       };
+      golden_bonus_claims: {
+        Row: {
+          record_id: string;
+          student_id: string;
+          claimed_at: string;
+          claimed_by: string | null;
+        };
+        Insert: {
+          record_id: string;
+          student_id: string;
+          claimed_at?: string;
+          claimed_by?: string | null;
+        };
+        Update: Partial<Database["public"]["Tables"]["golden_bonus_claims"]["Insert"]>;
+        Relationships: [];
+      };
       season1_rewards: {
         Row: {
           student_id: string;

@@ -5,6 +5,7 @@ import { currentStudyDateStr } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
 import { RealAdminView } from "@/components/admin/real/RealAdminView";
 import { unclaimedRewards } from "@/lib/rewards";
+import { GOLDEN_BONUS_FROM, isGoldenBonus } from "@/lib/stampDesigns";
 import type { RecordStatus } from "@/lib/mock/types";
 
 export default async function AdminPage() {
@@ -60,6 +61,31 @@ export default async function AdminPage() {
   const oldPending = new Map<string, number>();
   for (const o of oldRes.error ? [] : (oldRes.data ?? [])) {
     oldPending.set(o.student_id, (oldPending.get(o.student_id) ?? 0) + 1);
+  }
+  // 황금 도장 보너스 중 아직 체크 안 된 것도 같이 셉니다.
+  const [goldRecordsRes, goldClaimsRes] = await Promise.all([
+    withTimeout(
+      supabase
+        .from("study_records")
+        .select("id, student_id, record_date")
+        .eq("status", "approved")
+        .gte("record_date", GOLDEN_BONUS_FROM),
+      HOME_QUERY_TIMEOUT_MS,
+      { data: null, error: null },
+    ),
+    withTimeout(
+      supabase.from("golden_bonus_claims").select("record_id"),
+      HOME_QUERY_TIMEOUT_MS,
+      { data: null, error: null },
+    ),
+  ]);
+  if (!goldRecordsRes.error && !goldClaimsRes.error) {
+    const claimedGold = new Set((goldClaimsRes.data ?? []).map((g) => g.record_id));
+    for (const r of goldRecordsRes.data ?? []) {
+      if (isGoldenBonus(r) && !claimedGold.has(r.id)) {
+        oldPending.set(r.student_id, (oldPending.get(r.student_id) ?? 0) + 1);
+      }
+    }
   }
 
   const todayStatus = new Map<string, RecordStatus>(

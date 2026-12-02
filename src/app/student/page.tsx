@@ -5,6 +5,8 @@ import { getSignedPhotoUrl } from "@/lib/supabase/storage";
 import { currentStudyDateStr, studyStreak } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
 import { unclaimedRewards } from "@/lib/rewards";
+import { isGoldenBonus } from "@/lib/stampDesigns";
+import { studyDateLabel } from "@/lib/date";
 import { RealStudentView } from "@/components/student/real/RealStudentView";
 
 export default async function StudentPage() {
@@ -42,7 +44,7 @@ export default async function StudentPage() {
   const record = recordRes.data ?? null;
 
   // 부가 조회들: 하나라도 느리거나 실패해도 홈 화면은 뜨도록 각각 timeout + 빈 값 처리.
-  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes, allAwardsRes] =
+  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes, allAwardsRes, goldClaimsRes] =
     await Promise.all([
       withTimeout(getSignedPhotoUrl(supabase, record?.planner_photo_url), HOME_QUERY_TIMEOUT_MS, null),
       withTimeout(getSignedPhotoUrl(supabase, record?.study_photo_url), HOME_QUERY_TIMEOUT_MS, null),
@@ -104,6 +106,11 @@ export default async function StudentPage() {
         HOME_QUERY_TIMEOUT_MS,
         { data: null },
       ),
+      withTimeout(
+        supabase.from("golden_bonus_claims").select("record_id").eq("student_id", user.id),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null, error: null },
+      ),
     ]);
 
   // RPC/조회 결과가 실패·타임아웃하면 data 가 null 이거나 예상 밖의 형태일 수
@@ -112,6 +119,17 @@ export default async function StudentPage() {
   const recentAwards = Array.isArray(recentAwardsRes?.data) ? recentAwardsRes.data : [];
   const doneRecords = Array.isArray(doneRes?.data) ? doneRes.data : [];
   const streak = studyStreak(doneRecords.map((r) => r.record_date), date);
+
+  // 황금 도장 보너스 중 아직 안 받아 간 것(수령 기록을 못 읽으면 띄우지 않음).
+  const goldClaimed =
+    Array.isArray(goldClaimsRes?.data) && !goldClaimsRes.error
+      ? new Set(goldClaimsRes.data.map((g) => g.record_id))
+      : null;
+  const goldGifts = goldClaimed
+    ? doneRecords
+        .filter((r) => isGoldenBonus(r) && !goldClaimed.has(r.id))
+        .map((r) => ({ id: r.id, label: studyDateLabel(r.record_date) }))
+    : [];
 
   // 지금까지 받은 모든 도장(시간 순). 도장판에는 마지막 stamp_count 개가 들어갑니다.
   const allAwards = Array.isArray(allAwardsRes?.data) ? allAwardsRes.data : [];
@@ -139,6 +157,7 @@ export default async function StudentPage() {
       pendingGifts={pendingGifts}
       oldGifts={Array.isArray(oldGiftsRes?.data) ? oldGiftsRes.data : []}
       stampIds={stampIds}
+      goldGifts={goldGifts}
     />
   );
 }

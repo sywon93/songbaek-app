@@ -4,8 +4,8 @@ import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, Gift, Search } from "lucide-react";
 import { RealTopBar } from "@/components/RealTopBar";
-import { setRewardClaim, setSeason1Claim } from "@/lib/actions/rewards";
-import { formatSeoulDate } from "@/lib/date";
+import { setGoldenClaim, setRewardClaim, setSeason1Claim } from "@/lib/actions/rewards";
+import { formatSeoulDate, studyDateLabel } from "@/lib/date";
 import { earnedRewards } from "@/lib/rewards";
 import type { Database } from "@/lib/supabase/types";
 
@@ -20,7 +20,8 @@ type OldReward = Pick<
 // 한 학생이 받을 선물 한 칸. 지난 시즌(7·15·20)과 새 시즌(3·5·7)을 한 줄에 같이 보여줍니다.
 interface GiftItem {
   key: string;
-  old: boolean;
+  kind: "old" | "new" | "gold";
+  recordId?: string;
   round: number;
   stage: number;
   label: string;
@@ -28,18 +29,23 @@ interface GiftItem {
 
 const itemKey = (old: boolean, studentId: string, round: number, stage: number) =>
   `${old ? "old" : "new"}:${studentId}:${round}:${stage}`;
+const goldKey = (recordId: string) => `gold:${recordId}`;
 
 export function AdminRewardsView({
   admin,
   students,
   claims,
   oldRewards,
+  goldens,
+  goldClaims,
   loadError,
 }: {
   admin: Profile;
   students: StudentRow[];
   claims: Claim[];
   oldRewards: OldReward[];
+  goldens: { id: string; student_id: string; record_date: string }[];
+  goldClaims: { record_id: string; claimed_at: string }[];
   loadError: string | null;
 }) {
   // key → 받은 시각. 체크/해제 결과를 이 상태에만 반영해 페이지 전체를 다시 불러오지 않습니다.
@@ -47,6 +53,7 @@ export function AdminRewardsView({
     const m = new Map<string, string>();
     for (const c of claims) m.set(itemKey(false, c.student_id, c.round, c.stage), c.claimed_at);
     for (const o of oldRewards) if (o.claimed_at) m.set(itemKey(true, o.student_id, o.round, o.stage), o.claimed_at);
+    for (const g of goldClaims) m.set(goldKey(g.record_id), g.claimed_at);
     return m;
   });
 
@@ -56,7 +63,7 @@ export function AdminRewardsView({
       const list = map.get(o.student_id) ?? [];
       list.push({
         key: itemKey(true, o.student_id, o.round, o.stage),
-        old: true,
+        kind: "old",
         round: o.round,
         stage: o.stage,
         label: `지난 시즌 ${o.round}회차 ${o.needed}개${o.rounded_up ? " (올림)" : ""}`,
@@ -68,7 +75,7 @@ export function AdminRewardsView({
       for (const r of earnedRewards(s)) {
         list.push({
           key: itemKey(false, s.id, r.round, r.stage),
-          old: false,
+          kind: "new",
           round: r.round,
           stage: r.stage,
           label: `${r.round}회차 ${r.count}개`,
@@ -76,8 +83,20 @@ export function AdminRewardsView({
       }
       map.set(s.id, list);
     }
+    for (const g of goldens) {
+      const list = map.get(g.student_id) ?? [];
+      list.push({
+        key: goldKey(g.id),
+        kind: "gold",
+        recordId: g.id,
+        round: 0,
+        stage: 0,
+        label: `🏆 황금 도장 보너스 · ${studyDateLabel(g.record_date)}`,
+      });
+      map.set(g.student_id, list);
+    }
     return map;
-  }, [students, oldRewards]);
+  }, [students, oldRewards, goldens]);
 
   // 처음 열었을 때 미수령이 있던 학생. 체크하자마자 카드가 사라지면 실수로 눌렀을 때 되돌리기 어려워서
   // "안 받은 학생" 보기에서도 이 학생들은 새로고침 전까지 남겨 둡니다.
@@ -120,8 +139,11 @@ export function AdminRewardsView({
       });
     setError(null);
     apply(next ? new Date().toISOString() : undefined);
-    const save = item.old ? setSeason1Claim : setRewardClaim;
-    return save(studentId, item.round, item.stage, next).then((res) => {
+    const saved =
+      item.kind === "gold" && item.recordId
+        ? setGoldenClaim(studentId, item.recordId, next)
+        : (item.kind === "old" ? setSeason1Claim : setRewardClaim)(studentId, item.round, item.stage, next);
+    return saved.then((res) => {
       if (!res.ok) {
         apply(prevAt);
         setError(res.message ?? "저장하지 못했어요. 잠시 후 다시 시도해주세요.");
@@ -151,7 +173,7 @@ export function AdminRewardsView({
           </p>
           <p className="mt-1 text-xs text-gray-400">
             <b className="text-violet-500">지난 시즌</b>은 12/2까지 모은 도장(7·15·20개, 2개 이내 올림),
-            나머지는 새 도장판(3·5·7개) 선물이에요. 건넨 칸을 누르면 받음, 다시 누르면 취소돼요.
+            나머지는 새 도장판(3·5·7개) 선물, <b className="text-amber-600">🏆</b>는 황금 도장 보너스예요. 건넨 칸을 누르면 받음, 다시 누르면 취소돼요.
             이미 줬는데 체크를 못 한 선물도 여기서 눌러 주세요.
           </p>
         </div>
@@ -247,9 +269,11 @@ function RewardChip({
       className={`flex min-h-10 items-center gap-1 rounded-full border-2 px-3 py-1.5 text-xs font-bold transition active:scale-[0.97] disabled:opacity-60 ${
         claimedAt
           ? "border-green-200 bg-green-50 text-green-700"
-          : item.old
+          : item.kind === "old"
             ? "border-violet-300 bg-violet-50 text-violet-700"
-            : "border-amber-300 bg-amber-50 text-amber-700"
+            : item.kind === "gold"
+              ? "border-yellow-400 bg-gradient-to-r from-yellow-100 to-amber-200 text-amber-800"
+              : "border-amber-300 bg-amber-50 text-amber-700"
       }`}
     >
       {claimedAt ? <Check size={13} /> : <Gift size={13} />}
