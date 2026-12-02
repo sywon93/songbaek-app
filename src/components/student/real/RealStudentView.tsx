@@ -4,7 +4,6 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import {
-  BadgeCheck,
   CheckCircle2,
   Clock,
   Flame,
@@ -26,6 +25,8 @@ import { RealTopBar } from "@/components/RealTopBar";
 import { startNextRound, startToday, submitToday } from "@/lib/actions/study";
 import { formatSeoulDateTime } from "@/lib/date";
 import type { EarnedReward } from "@/lib/rewards";
+import { RARITY_LABEL, STAMP_DESIGNS, stampDesignFor } from "@/lib/stampDesigns";
+import { StampBig, StampCell } from "@/components/student/StampMark";
 import { friendlyErrorMessage } from "@/components/ui/Toast";
 import type { Database } from "@/lib/supabase/types";
 
@@ -70,6 +71,7 @@ export function RealStudentView({
   streak,
   pendingGifts,
   oldGifts,
+  stampIds,
 }: {
   profile: Profile;
   record: StudyRecord | null;
@@ -80,6 +82,7 @@ export function RealStudentView({
   streak: number;
   pendingGifts: EarnedReward[];
   oldGifts: { round: number; stage: number; needed: number }[];
+  stampIds: string[];
 }) {
   const { stamp_count: stampCount, stamp_goal: stampGoal, round } = profile;
   const achieved = stampCount >= stampGoal;
@@ -105,6 +108,10 @@ export function RealStudentView({
   }, [latestGiftKey]);
 
   const cells = Array.from({ length: stampGoal }, (_, i) => i < stampCount);
+  // 도장판 칸마다 들어갈 도장 디자인: 가장 최근에 받은 도장들(stamp_count 개)을 순서대로.
+  const shown = Math.min(stampCount, stampGoal);
+  const boardIds = stampIds.slice(Math.max(0, stampIds.length - stampCount)).slice(0, shown);
+  const boardDesign = (i: number) => (boardIds[i] ? stampDesignFor(boardIds[i]) : STAMP_DESIGNS[0]);
   const tiers = REWARD_TIERS.filter((t) => t.count <= stampGoal);
   const status = record?.status ?? "none";
 
@@ -189,6 +196,15 @@ export function RealStudentView({
               const palette = STAMP_PALETTE[i % STAMP_PALETTE.length];
               const tilt = i % 2 === 0 ? "-rotate-6" : "rotate-6";
 
+              if (tier && filled) {
+                return (
+                  <div key={i} className="relative aspect-square">
+                    <StampCell design={boardDesign(i)} tilt={tilt} />
+                    <span className="absolute -right-1 -top-1.5 text-base leading-none drop-shadow sm:text-xl">🎁</span>
+                  </div>
+                );
+              }
+
               if (tier) {
                 return (
                   <div
@@ -210,22 +226,20 @@ export function RealStudentView({
                 );
               }
 
+              if (filled) {
+                return (
+                  <div key={i} className="aspect-square">
+                    <StampCell design={boardDesign(i)} tilt={tilt} />
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={i}
-                  className={`flex aspect-square items-center justify-center rounded-xl border-2 text-base font-bold text-gray-300 sm:rounded-2xl sm:text-xl ${
-                    filled
-                      ? `border-transparent bg-gradient-to-br ${palette.bg} shadow-lg ${tilt} animate-stamp-pop`
-                      : `border-dashed ${palette.border} bg-white/50`
-                  }`}
+                  className={`flex aspect-square items-center justify-center rounded-xl border-2 border-dashed text-base font-bold text-gray-300 sm:rounded-2xl sm:text-xl ${palette.border} bg-white/50`}
                 >
-                  {filled ? (
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white/90 sm:h-11 sm:w-11 sm:border-[3px]">
-                      <BadgeCheck size={16} strokeWidth={2.5} className="text-white drop-shadow sm:size-6" />
-                    </div>
-                  ) : (
-                    position
-                  )}
+                  {position}
                 </div>
               );
             })}
@@ -292,6 +306,8 @@ export function RealStudentView({
           </Modal>
         </section>
 
+        <StampCollection stampIds={stampIds} />
+
         <RecentAwardsSection awards={recentAwards} />
 
         {/* 오늘의 학습 시작 */}
@@ -346,7 +362,7 @@ export function RealStudentView({
                 <CheckCircle2 size={16} />
                 {status === "approved" ? "인증 완료! 도장을 받았어요." : "제출 완료! 도장을 찍고 있어요..."}
               </div>
-              {status === "approved" && <GoodJobStamp />}
+              {status === "approved" && <StampBig design={stampDesignFor(record.id)} />}
               <div className="flex gap-3">
                 {studyPhotoUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -431,16 +447,51 @@ function GiftAlert({ gifts }: { gifts: { key: string; text: string }[] }) {
   );
 }
 
-// 학습 마감을 제출하면 자동으로 찍히는 "참 잘했어요" 도장.
-function GoodJobStamp() {
+// 도장 도감: 지금까지 모은 도장 종류. 안 나온 도장은 ? 로 가려 둡니다.
+function StampCollection({ stampIds }: { stampIds: string[] }) {
+  if (stampIds.length === 0) return null;
+  const counts = new Map<string, number>();
+  for (const id of stampIds) {
+    const d = stampDesignFor(id);
+    counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
+  }
   return (
-    <div className="flex justify-center py-1">
-      <div className="flex h-24 w-24 -rotate-12 animate-stamp-pop flex-col items-center justify-center rounded-full border-[5px] border-double border-rose-500 text-rose-500">
-        <span className="text-[11px] font-bold leading-tight">참</span>
-        <span className="text-lg font-black leading-tight">잘했어요</span>
-        <span className="text-base leading-tight">💮</span>
+    <section className="rounded-2xl border-2 border-white/70 bg-white/80 p-3 shadow-md backdrop-blur sm:p-4">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-base font-bold text-violet-600">📒 도장 도감</h2>
+        <span className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-bold text-violet-500">
+          {counts.size} / {STAMP_DESIGNS.length} 종류
+        </span>
       </div>
-    </div>
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {STAMP_DESIGNS.map((d) => {
+          const n = counts.get(d.id) ?? 0;
+          const rarity = RARITY_LABEL[d.rarity];
+          return n > 0 ? (
+            <div
+              key={d.id}
+              className={`relative flex flex-col items-center rounded-xl border-2 bg-gradient-to-br px-1 py-2 ${d.bg} ${d.color}`}
+            >
+              <span className="text-2xl leading-none">{d.emoji}</span>
+              <span className="mt-1 text-[10px] font-black leading-tight">{d.text}</span>
+              <span className="text-[10px] font-semibold opacity-70">×{n}</span>
+              {rarity && (
+                <span className="absolute -top-2 rounded-full bg-amber-400 px-1.5 text-[9px] font-black text-white">{rarity}</span>
+              )}
+            </div>
+          ) : (
+            <div
+              key={d.id}
+              className="relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 px-1 py-2 text-gray-300"
+            >
+              <span className="text-2xl font-black leading-none">?</span>
+              <span className="mt-1 text-[10px] font-bold">{rarity ? `${rarity} 도장` : "아직 못 모았어요"}</span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-center text-[11px] text-gray-400">인증할 때마다 어떤 도장이 나올지 몰라요! 전설의 황금 도장을 찾아봐요 🏆</p>
+    </section>
   );
 }
 

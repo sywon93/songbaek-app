@@ -41,12 +41,8 @@ export default async function StudentPage() {
   );
   const record = recordRes.data ?? null;
 
-  // 연속 인증 계산용으로 최근 120일 인증 날짜만 가져옵니다.
-  const since = new Date(`${date}T00:00:00Z`);
-  since.setUTCDate(since.getUTCDate() - 120);
-
   // 부가 조회들: 하나라도 느리거나 실패해도 홈 화면은 뜨도록 각각 timeout + 빈 값 처리.
-  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes] =
+  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes, oldGiftsRes, allAwardsRes] =
     await Promise.all([
       withTimeout(getSignedPhotoUrl(supabase, record?.planner_photo_url), HOME_QUERY_TIMEOUT_MS, null),
       withTimeout(getSignedPhotoUrl(supabase, record?.study_photo_url), HOME_QUERY_TIMEOUT_MS, null),
@@ -74,10 +70,10 @@ export default async function StudentPage() {
       withTimeout(
         supabase
           .from("study_records")
-          .select("record_date")
+          .select("id, record_date")
           .eq("student_id", user.id)
           .eq("status", "approved")
-          .gte("record_date", since.toISOString().slice(0, 10)),
+          .order("record_date"),
         HOME_QUERY_TIMEOUT_MS,
         { data: null },
       ),
@@ -98,14 +94,33 @@ export default async function StudentPage() {
         HOME_QUERY_TIMEOUT_MS,
         { data: null, error: null },
       ),
+      // 도장판·도감용: 받은 선물 도장 전체(id 로 도장 디자인이 정해져요).
+      withTimeout(
+        supabase
+          .from("stamp_awards")
+          .select("id, awarded_at")
+          .eq("student_id", user.id)
+          .order("awarded_at"),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null },
+      ),
     ]);
 
   // RPC/조회 결과가 실패·타임아웃하면 data 가 null 이거나 예상 밖의 형태일 수
   // 있으므로, 클라이언트 컴포넌트에 넘기기 전에 항상 배열로 정규화합니다.
   const notices = Array.isArray(noticesRes?.data) ? noticesRes.data : [];
   const recentAwards = Array.isArray(recentAwardsRes?.data) ? recentAwardsRes.data : [];
-  const doneDates = Array.isArray(doneRes?.data) ? doneRes.data.map((r) => r.record_date) : [];
-  const streak = studyStreak(doneDates, date);
+  const doneRecords = Array.isArray(doneRes?.data) ? doneRes.data : [];
+  const streak = studyStreak(doneRecords.map((r) => r.record_date), date);
+
+  // 지금까지 받은 모든 도장(시간 순). 도장판에는 마지막 stamp_count 개가 들어갑니다.
+  const allAwards = Array.isArray(allAwardsRes?.data) ? allAwardsRes.data : [];
+  const stampIds = [
+    ...doneRecords.map((r) => ({ id: r.id, at: `${r.record_date}T23:59:59+09:00` })),
+    ...allAwards.map((a) => ({ id: a.id, at: a.awarded_at })),
+  ]
+    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime())
+    .map((x) => x.id);
   // 수령 기록을 못 불러왔으면 "받을 선물" 알림을 잘못 띄우지 않도록 비워 둡니다.
   const pendingGifts =
     Array.isArray(claimsRes?.data) && !claimsRes.error
@@ -123,6 +138,7 @@ export default async function StudentPage() {
       streak={streak}
       pendingGifts={pendingGifts}
       oldGifts={Array.isArray(oldGiftsRes?.data) ? oldGiftsRes.data : []}
+      stampIds={stampIds}
     />
   );
 }
