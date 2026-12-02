@@ -5,6 +5,7 @@ import { getSignedPhotoUrl } from "@/lib/supabase/storage";
 import { currentStudyDateStr, studyStreak } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
 import { unclaimedRewards } from "@/lib/rewards";
+import { streakMessage } from "@/lib/streakMessage";
 import { CLASSIC_DESIGN, isGoldenBonus, RANDOM_STAMPS_FROM, stampDesignFor } from "@/lib/stampDesigns";
 import { studyDateLabel } from "@/lib/date";
 import { RealStudentView } from "@/components/student/real/RealStudentView";
@@ -137,6 +138,17 @@ export default async function StudentPage() {
   const recentAwards = Array.isArray(recentAwardsRes?.data) ? recentAwardsRes.data : [];
   const doneRecords = Array.isArray(doneRes?.data) ? doneRes.data : [];
   const streak = studyStreak(doneRecords.map((r) => r.record_date), date);
+  const lastDone = doneRecords.at(-1)?.record_date ?? null;
+  const daysAway = lastDone
+    ? Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${lastDone}T00:00:00Z`)) / 86_400_000)
+    : null;
+  const streakText = streakMessage({
+    name: profile.name,
+    streak,
+    doneToday: lastDone === date,
+    daysAway,
+    seed: `${date}:${user.id}`,
+  });
 
   // 황금 도장 보너스 중 아직 안 받아 간 것(수령 기록을 못 읽으면 띄우지 않음).
   const goldClaimed =
@@ -203,7 +215,7 @@ export default async function StudentPage() {
       studyPhotoUrl={studyPhotoUrl}
       notices={notices}
       recentAwards={recentAwards}
-      streak={streak}
+      streakText={streakText}
       pendingGifts={pendingGifts}
       oldGifts={Array.isArray(oldGiftsRes?.data) ? oldGiftsRes.data : []}
       stampDesignIds={stampDesignIds}

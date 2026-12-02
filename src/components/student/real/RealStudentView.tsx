@@ -6,7 +6,6 @@ import { useEffect, useState, useTransition } from "react";
 import {
   CheckCircle2,
   Clock,
-  Flame,
   Gift,
   Lock,
   MapPin,
@@ -68,7 +67,7 @@ export function RealStudentView({
   studyPhotoUrl,
   notices,
   recentAwards,
-  streak,
+  streakText,
   pendingGifts,
   oldGifts,
   stampDesignIds,
@@ -82,7 +81,7 @@ export function RealStudentView({
   studyPhotoUrl: string | null;
   notices: NoticePreview[] | null | undefined;
   recentAwards: StampAward[] | null | undefined;
-  streak: number;
+  streakText: string;
   pendingGifts: EarnedReward[];
   oldGifts: { round: number; stage: number; needed: number }[];
   stampDesignIds: string[];
@@ -144,11 +143,8 @@ export function RealStudentView({
           <p className="text-sm text-gray-500">
             학번 {profile.username ?? "미지정"} · 오늘도 화이팅! 🌸
           </p>
-          <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-600">
-            <Flame size={14} className="text-orange-500" />
-            {streak > 0
-              ? `${streak}일 연속 공부 인증 중!${status === "approved" ? "" : " 오늘도 이어가요"}`
-              : "오늘 인증하면 연속 기록이 시작돼요"}
+          <p className="mt-2 inline-flex items-center gap-1 rounded-2xl bg-orange-50 px-2.5 py-1 text-xs font-bold leading-snug text-orange-600">
+            {streakText}
           </p>
         </div>
 
