@@ -20,6 +20,8 @@ export interface Database {
           stamp_count: number;
           stamp_goal: number;
           round: number;
+          stamp_base: number;
+          is_approved: boolean;
           mentoring_day: Weekday | null;
           created_at: string;
           updated_at: string;
@@ -34,6 +36,8 @@ export interface Database {
           stamp_count?: number;
           stamp_goal?: number;
           round?: number;
+          stamp_base?: number;
+          is_approved?: boolean;
           mentoring_day?: Weekday | null;
         };
         Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;

@@ -1,46 +1,37 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { BarChart3, ClipboardList, Gift, Megaphone, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { BarChart3, Check, ClipboardList, Gift, Megaphone, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
 import { RealTopBar } from "@/components/RealTopBar";
 import { Modal } from "@/components/ui/Modal";
-import {
-  assignMentor,
-  assignMentoringDay,
-  createMentor,
-  createStudent,
-  deleteProfile,
-  unassignMentor,
-  updateUsername,
-} from "@/lib/actions/admin";
-import { weekdayLabel } from "@/lib/date";
-import type { Database, Weekday } from "@/lib/supabase/types";
+import { approveSignup, createStudent, deleteProfile, updateUsername } from "@/lib/actions/admin";
+import { formatSeoulDateTime } from "@/lib/date";
+import type { Database } from "@/lib/supabase/types";
 import type { RecordStatus } from "@/lib/mock/types";
 
-const WEEKDAYS: Weekday[] = ["mon", "tue", "wed", "thu", "fri"];
-
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
-type MentorLink = Database["public"]["Tables"]["mentor_student_links"]["Row"];
 
 export function RealAdminView({
   admin,
   students,
   mentors,
-  links,
+  giftWaiting,
+  pendingSignups,
   todayStatus,
 }: {
   admin: Profile;
   students: Profile[];
   mentors: Profile[];
-  links: MentorLink[];
+  giftWaiting: { name: string; count: number }[];
+  pendingSignups: Profile[];
   todayStatus: Map<string, RecordStatus>;
 }) {
   const total = students.length;
   const approvedToday = students.filter((s) => todayStatus.get(s.id) === "approved").length;
   const notStartedToday = students.filter((s) => !todayStatus.has(s.id)).length;
-  const mentorOf = (studentId: string) => links.find((l) => l.student_id === studentId)?.mentor_id ?? "";
+  const giftTotal = giftWaiting.reduce((n, g) => n + g.count, 0);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
 
   return (
@@ -55,6 +46,23 @@ export function RealAdminView({
             전체 {total}명 · 오늘 인증 완료 {approvedToday}명 · 미시작 {notStartedToday}명
           </p>
         </div>
+
+        {pendingSignups.length > 0 && <PendingSignups list={pendingSignups} />}
+
+        {giftWaiting.length > 0 && (
+          <Link
+            href="/admin/rewards"
+            className="block rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 p-4 shadow-md active:scale-[0.99]"
+          >
+            <p className="flex items-center gap-1.5 text-base font-bold text-amber-800">
+              <Gift size={18} className="text-amber-500" /> 선물 받으러 올 학생 {giftWaiting.length}명 · 선물 {giftTotal}개
+            </p>
+            <p className="mt-1 line-clamp-2 text-xs text-amber-700">
+              {giftWaiting.map((g) => (g.count > 1 ? `${g.name}(${g.count})` : g.name)).join(", ")}
+            </p>
+            <p className="mt-1.5 text-[11px] font-semibold text-amber-600">주고 나서 체크하기 →</p>
+          </Link>
+        )}
 
         <Link
           href="/admin/records"
@@ -93,12 +101,10 @@ export function RealAdminView({
         </div>
 
         <section className="overflow-x-auto rounded-2xl border-2 border-white/70 bg-white/85 shadow-md backdrop-blur">
-          <table className="w-full min-w-[640px] text-left text-sm">
+          <table className="w-full min-w-[420px] text-left text-sm">
             <thead className="bg-gray-50 text-xs text-gray-500">
               <tr>
                 <th className="px-3 py-2 font-medium">학생</th>
-                <th className="px-3 py-2 font-medium">담당 멘토</th>
-                <th className="px-3 py-2 font-medium">멘토링 요일</th>
                 <th className="px-3 py-2 font-medium">회차</th>
                 <th className="px-3 py-2 font-medium">도장</th>
                 <th className="px-3 py-2 font-medium">오늘</th>
@@ -110,8 +116,6 @@ export function RealAdminView({
                 <StudentRow
                   key={s.id}
                   student={s}
-                  mentors={mentors}
-                  currentMentorId={mentorOf(s.id)}
                   status={todayStatus.get(s.id) ?? "none"}
                   onEditUsername={() => setEditingProfile(s)}
                 />
@@ -121,8 +125,7 @@ export function RealAdminView({
         </section>
 
         <CreateStudentForm />
-        <CreateMentorForm />
-        <MentorRoster mentors={mentors} onEditUsername={setEditingProfile} />
+        {mentors.length > 0 && <MentorRoster mentors={mentors} onEditUsername={setEditingProfile} />}
       </main>
 
       <Modal open={editingProfile !== null} onClose={() => setEditingProfile(null)}>
@@ -131,6 +134,76 @@ export function RealAdminView({
         )}
       </Modal>
     </div>
+  );
+}
+
+// 학생 가입 신청 목록: 승인하면 바로 로그인 가능, 거절하면 계정 삭제.
+function PendingSignups({ list }: { list: Profile[] }) {
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const run = (fn: () => Promise<void>) => {
+    setError(null);
+    startTransition(async () => {
+      try {
+        await fn();
+      } catch {
+        setError("처리하지 못했어요. 잠시 후 다시 눌러 주세요.");
+      }
+    });
+  };
+  const approveAll = () =>
+    run(async () => {
+      for (const s of list) await approveSignup(s.id);
+    });
+
+  return (
+    <section className="rounded-2xl border-2 border-sky-300 bg-sky-50/90 p-4 shadow-md">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-base font-bold text-sky-800">
+          <UserPlus size={18} className="text-sky-500" /> 가입 신청 {list.length}명
+        </h2>
+        {list.length > 1 && (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={approveAll}
+            className="min-h-10 rounded-full bg-sky-500 px-3.5 text-xs font-bold text-white disabled:opacity-60"
+          >
+            모두 승인
+          </button>
+        )}
+      </div>
+      <p className="mb-2 text-[11px] text-sky-700">이름과 학번이 우리 학생이 맞는지 보고 승인해 주세요.</p>
+      <ul className="space-y-1.5">
+        {list.map((s) => (
+          <li key={s.id} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold text-gray-800">
+                {s.name} <span className="font-medium text-gray-500">· {s.username ?? "학번 없음"}</span>
+              </p>
+              <p className="text-[11px] text-gray-400">{formatSeoulDateTime(s.created_at) ?? ""} 신청</p>
+            </div>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => approveSignup(s.id))}
+              className="flex min-h-10 items-center gap-1 rounded-full bg-sky-500 px-3 text-xs font-bold text-white disabled:opacity-60"
+            >
+              <Check size={14} /> 승인
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run(() => deleteProfile(s.id))}
+              className="min-h-10 rounded-full border border-gray-200 px-3 text-xs font-semibold text-gray-500 disabled:opacity-60"
+            >
+              거절
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="mt-2 text-xs font-medium text-red-500">{error}</p>}
+    </section>
   );
 }
 
@@ -147,33 +220,16 @@ function SummaryTile({ label, value, accent = "text-rose-600" }: { label: string
 
 function StudentRow({
   student,
-  mentors,
-  currentMentorId,
   status,
   onEditUsername,
 }: {
   student: Profile;
-  mentors: Profile[];
-  currentMentorId: string;
   status: RecordStatus;
   onEditUsername: () => void;
 }) {
   const [pending, startTransition] = useTransition();
   const achieved = student.stamp_count >= student.stamp_goal;
   const pct = Math.min(100, Math.round((student.stamp_count / student.stamp_goal) * 100));
-
-  const handleMentorChange = (mentorId: string) => {
-    startTransition(async () => {
-      if (mentorId) await assignMentor(student.id, mentorId);
-      else await unassignMentor(student.id);
-    });
-  };
-
-  const handleMentoringDayChange = (day: string) => {
-    startTransition(async () => {
-      await assignMentoringDay(student.id, day as Weekday | "");
-    });
-  };
 
   const handleDelete = () => {
     startTransition(async () => {
@@ -193,36 +249,6 @@ function StudentRow({
           학번 {student.username ?? "미지정"}
           <Pencil size={10} />
         </button>
-      </td>
-      <td className="px-3 py-2.5">
-        <select
-          value={currentMentorId}
-          disabled={pending}
-          onChange={(e) => handleMentorChange(e.target.value)}
-          className="min-h-11 rounded-full border border-gray-200 bg-white px-2 py-2 text-xs text-gray-700"
-        >
-          <option value="">미배정</option>
-          {mentors.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td className="px-3 py-2.5">
-        <select
-          value={student.mentoring_day ?? ""}
-          disabled={pending}
-          onChange={(e) => handleMentoringDayChange(e.target.value)}
-          className="min-h-11 rounded-full border border-gray-200 bg-white px-2 py-2 text-xs text-gray-700"
-        >
-          <option value="">미지정</option>
-          {WEEKDAYS.map((day) => (
-            <option key={day} value={day}>
-              {weekdayLabel(day)}
-            </option>
-          ))}
-        </select>
       </td>
       <td className="px-3 py-2.5">
         <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-600">
@@ -278,7 +304,8 @@ function MentorRoster({
   };
   return (
     <section className="rounded-2xl border-2 border-white/70 bg-white/85 p-4 shadow-md backdrop-blur">
-      <h2 className="mb-3 text-base font-bold text-gray-800">멘토 명단</h2>
+      <h2 className="text-base font-bold text-gray-800">예전 멘토 계정</h2>
+      <p className="mb-3 text-[11px] text-gray-400">멘토링이 끝났어요. 필요 없으면 휴지통으로 지워 주세요.</p>
       <div className="space-y-2">
         {mentors.map((m) => (
           <div key={m.id} className="flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2 text-sm">
@@ -382,43 +409,6 @@ function EditUsernameForm({ profile, onDone }: { profile: Profile; onDone: () =>
         className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-violet-500 py-3 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-60"
       >
         {pending ? "저장 중..." : "저장하기"}
-      </button>
-    </form>
-  );
-}
-
-function CreateMentorForm() {
-  const [state, action, pending] = useActionState(createMentor, null);
-  return (
-    <form action={action} className="space-y-2 rounded-2xl border-2 border-white/70 bg-white/85 p-4 shadow-md backdrop-blur">
-      <h2 className="flex items-center gap-1.5 text-base font-bold text-gray-800">
-        <UserPlus size={16} className="text-violet-500" /> 멘토 계정 추가
-      </h2>
-      <input name="name" placeholder="이름" required className="min-h-12 w-full rounded-lg border border-gray-300 px-3 py-3 text-base" />
-      <input
-        name="username"
-        pattern="[a-zA-Z0-9_]{3,20}"
-        maxLength={20}
-        placeholder="아이디 (예: mentor1)"
-        required
-        className="min-h-12 w-full rounded-lg border border-gray-300 px-3 py-3 text-base"
-      />
-      <input
-        name="password"
-        type="password"
-        placeholder="초기 비밀번호 (6자 이상)"
-        required
-        minLength={6}
-        className="min-h-12 w-full rounded-lg border border-gray-300 px-3 py-3 text-base"
-      />
-      {state?.error && <p className="text-xs font-medium text-red-500">{state.error}</p>}
-      {state?.success && <p className="text-xs font-medium text-green-600">{state.success}</p>}
-      <button
-        type="submit"
-        disabled={pending}
-        className="flex min-h-12 w-full items-center justify-center gap-1.5 rounded-full bg-violet-500 py-3 text-sm font-bold text-white active:scale-[0.99] disabled:opacity-60"
-      >
-        <Plus size={14} /> {pending ? "생성 중..." : "멘토 추가"}
       </button>
     </form>
   );

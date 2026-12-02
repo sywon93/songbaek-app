@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import { GraduationCap, KeyRound, UserCheck } from "lucide-react";
-import { signInMentor, signInStudent } from "@/lib/actions/auth";
+import { GraduationCap, KeyRound, UserPlus } from "lucide-react";
+import { signInStudent, signUpStudent } from "@/lib/actions/auth";
 
-type Tab = "student" | "mentor";
+type Tab = "login" | "signup";
 
 export function LoginForm() {
-  const [tab, setTab] = useState<Tab>("student");
+  const [tab, setTab] = useState<Tab>("login");
   const [studentState, studentAction, studentPending] = useActionState(
     signInStudent,
     null,
   );
-  const [mentorState, mentorAction, mentorPending] = useActionState(
-    signInMentor,
+  const [signupState, signupAction, signupPending] = useActionState(
+    signUpStudent,
     null,
   );
 
@@ -26,38 +26,22 @@ export function LoginForm() {
           자기주도학습 도장판
         </h1>
         <p className="mt-1 text-sm text-gray-500">
-          로그인하고 오늘의 학습을 기록해봐요!
+          공부를 인증하면 바로 도장! 3·5·7개마다 선물을 받아요 🎁
         </p>
       </div>
 
       <div className="rounded-2xl border-2 border-white/70 bg-white/85 p-4 shadow-md backdrop-blur">
         <div className="mb-4 flex gap-1.5 rounded-full bg-rose-50 p-1">
-          <button
-            type="button"
-            onClick={() => setTab("student")}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-bold transition ${
-              tab === "student"
-                ? "bg-gradient-to-r from-rose-400 to-orange-300 text-white shadow-md"
-                : "text-gray-500"
-            }`}
-          >
-            <GraduationCap size={16} /> 학생
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("mentor")}
-            className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-bold transition ${
-              tab === "mentor"
-                ? "bg-gradient-to-r from-rose-400 to-orange-300 text-white shadow-md"
-                : "text-gray-500"
-            }`}
-          >
-            <UserCheck size={16} /> 멘토
-          </button>
+          <TabButton active={tab === "login"} onClick={() => setTab("login")}>
+            <GraduationCap size={16} /> 로그인
+          </TabButton>
+          <TabButton active={tab === "signup"} onClick={() => setTab("signup")}>
+            <UserPlus size={16} /> 가입 신청
+          </TabButton>
         </div>
 
-        {tab === "student" ? (
-          <form key="student" action={studentAction} className="space-y-3">
+        {tab === "login" ? (
+          <form key="login" action={studentAction} className="space-y-3">
             <Field
               label="학번"
               name="username"
@@ -69,12 +53,37 @@ export function LoginForm() {
             {studentState?.error && <ErrorText message={studentState.error} />}
             <SubmitButton pending={studentPending} label="학생 로그인" />
           </form>
+        ) : signupState?.success ? (
+          <div className="space-y-3 text-center">
+            <p className="text-3xl">📮</p>
+            <p className="rounded-xl bg-green-50 p-3 text-sm font-medium text-green-700">
+              {signupState.success}
+            </p>
+            <button
+              type="button"
+              onClick={() => setTab("login")}
+              className="min-h-12 w-full rounded-full border border-rose-200 bg-white py-3 text-sm font-bold text-rose-500"
+            >
+              로그인 화면으로
+            </button>
+          </div>
         ) : (
-          <form key="mentor" action={mentorAction} className="space-y-3">
-            <Field label="아이디" name="username" placeholder="예: mentor1" />
-            <Field label="비밀번호" name="password" type="password" />
-            {mentorState?.error && <ErrorText message={mentorState.error} />}
-            <SubmitButton pending={mentorPending} label="멘토 로그인" />
+          <form key="signup" action={signupAction} className="space-y-3">
+            <Field label="이름" name="name" placeholder="예: 홍길동" autoComplete="name" maxLength={20} />
+            <Field
+              label="학번"
+              name="username"
+              placeholder="예: 10101 (4~5자리)"
+              inputMode="numeric"
+              maxLength={5}
+            />
+            <Field label="비밀번호 (6자 이상)" name="password" type="password" autoComplete="new-password" />
+            <Field label="비밀번호 확인" name="password2" type="password" autoComplete="new-password" />
+            {signupState?.error && <ErrorText message={signupState.error} />}
+            <SubmitButton pending={signupPending} label="가입 신청하기" />
+            <p className="text-center text-[11px] text-gray-400">
+              선생님이 확인하고 승인하면 바로 쓸 수 있어요.
+            </p>
           </form>
         )}
       </div>
@@ -89,6 +98,28 @@ export function LoginForm() {
   );
 }
 
+function TabButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 text-sm font-bold transition ${
+        active ? "bg-gradient-to-r from-rose-400 to-orange-300 text-white shadow-md" : "text-gray-500"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 function Field({
   label,
   name,
@@ -96,6 +127,7 @@ function Field({
   placeholder,
   inputMode,
   maxLength,
+  autoComplete,
 }: {
   label: string;
   name: string;
@@ -103,6 +135,7 @@ function Field({
   placeholder?: string;
   inputMode?: "numeric";
   maxLength?: number;
+  autoComplete?: string;
 }) {
   return (
     <div>
@@ -116,7 +149,7 @@ function Field({
         inputMode={inputMode}
         maxLength={maxLength}
         required
-        autoComplete={type === "password" ? "current-password" : "username"}
+        autoComplete={autoComplete ?? (type === "password" ? "current-password" : "username")}
         className="min-h-12 w-full rounded-xl border border-gray-300 px-3 py-3 text-base focus:border-rose-500 focus:outline-none"
       />
     </div>

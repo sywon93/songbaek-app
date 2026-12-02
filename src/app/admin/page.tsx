@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/supabase/isConfigured";
 import { currentStudyDateStr } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
 import { RealAdminView } from "@/components/admin/real/RealAdminView";
+import { unclaimedRewards } from "@/lib/rewards";
 import type { RecordStatus } from "@/lib/mock/types";
 
 export default async function AdminPage() {
@@ -28,7 +29,7 @@ export default async function AdminPage() {
   if (profile.role !== "admin") redirect(`/${profile.role}`);
 
   const date = currentStudyDateStr();
-  const [studentsRes, mentorsRes, linksRes, recordsRes] = await Promise.all([
+  const [studentsRes, mentorsRes, claimsRes, recordsRes] = await Promise.all([
     withTimeout(
       supabase.from("profiles").select("*").eq("role", "student").order("username"),
       HOME_QUERY_TIMEOUT_MS,
@@ -40,9 +41,9 @@ export default async function AdminPage() {
       { data: null },
     ),
     withTimeout(
-      supabase.from("mentor_student_links").select("*"),
+      supabase.from("reward_claims").select("student_id, round, stage"),
       HOME_QUERY_TIMEOUT_MS,
-      { data: null },
+      { data: null, error: null },
     ),
     withTimeout(
       supabase.from("study_records").select("student_id, status").eq("record_date", date),
@@ -55,12 +56,28 @@ export default async function AdminPage() {
     (recordsRes.data ?? []).map((r) => [r.student_id, r.status as RecordStatus]),
   );
 
+  const allStudents = studentsRes.data ?? [];
+  // 가입 신청 후 승인 대기 중인 학생은 따로 보여주고 현황표에서는 뺍니다.
+  const pendingSignups = allStudents.filter((s) => s.is_approved === false);
+  const students = allStudents.filter((s) => s.is_approved !== false);
+  // 받을 자격이 생겼는데 아직 안 받아 간 선물(학생별 개수). 수령 기록을 못 읽었으면 비워 둡니다.
+  const claims = claimsRes.error ? null : (claimsRes.data ?? []);
+  const giftWaiting = claims
+    ? students
+        .map((s) => ({
+          name: s.name,
+          count: unclaimedRewards(s, claims.filter((c) => c.student_id === s.id)).length,
+        }))
+        .filter((g) => g.count > 0)
+    : [];
+
   return (
     <RealAdminView
       admin={profile}
-      students={studentsRes.data ?? []}
+      students={students}
       mentors={mentorsRes.data ?? []}
-      links={linksRes.data ?? []}
+      giftWaiting={giftWaiting}
+      pendingSignups={pendingSignups}
       todayStatus={todayStatus}
     />
   );

@@ -78,6 +78,26 @@ export function studyDateLabel(dateStr: string): string {
   return `${m}월 ${d}일 (${wd})`;
 }
 
+// 연속 인증 일수. today 부터 하루씩 거슬러 가며 인증한 날을 셉니다.
+// - 오늘 아직 인증 전이면 어제부터 셉니다(오늘 하면 이어짐).
+// - 토·일요일은 인증하면 +1, 안 해도 연속이 끊기지 않습니다.
+export function studyStreak(doneDates: Iterable<string>, today: string): number {
+  const done = new Set(doneDates);
+  const [y, m, d] = today.split("-").map(Number);
+  const cur = new Date(Date.UTC(y, m - 1, d));
+  const key = () => cur.toISOString().slice(0, 10);
+  if (!done.has(key())) cur.setUTCDate(cur.getUTCDate() - 1);
+
+  let streak = 0;
+  for (let i = 0; i < 400; i++) {
+    const weekend = cur.getUTCDay() === 0 || cur.getUTCDay() === 6;
+    if (done.has(key())) streak++;
+    else if (!weekend) break;
+    cur.setUTCDate(cur.getUTCDate() - 1);
+  }
+  return streak;
+}
+
 const WEEKDAY_LABEL: Record<Weekday, string> = {
   mon: "월요일",
   tue: "화요일",

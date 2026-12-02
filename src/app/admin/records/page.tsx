@@ -30,7 +30,7 @@ export default async function AdminRecordsPage({
   const date = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : currentStudyDateStr();
 
   const [studentsRes, mentorsRes, linksRes, recordsRes] = await Promise.all([
-    supabase.from("profiles").select("*").eq("role", "student").order("username"),
+    supabase.from("profiles").select("*").eq("role", "student").eq("is_approved", true).order("username"),
     supabase.from("profiles").select("*").eq("role", "mentor").order("name"),
     supabase.from("mentor_student_links").select("*"),
     supabase.from("study_records").select("*").eq("record_date", date),

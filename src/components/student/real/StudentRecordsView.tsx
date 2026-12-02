@@ -25,8 +25,10 @@ type StampAward = Pick<
 >;
 
 const formatDateTime = formatSeoulDateTime;
+// DB 자동 도장 트리거(20261202000000)가 남기는 문구와 같아야 합니다.
+const AUTO_STAMP_MESSAGE = "참 잘했어요! 💮";
 
-// 학습 일지(날짜별 1건)와 멘토가 자율로 선물한 보너스 도장(날짜 무관, 여러 건
+// 학습 일지(날짜별 1건)와 선물받은 보너스 도장(날짜 무관, 여러 건
 // 가능)을 하나의 시간순 흐름으로 보여주기 위한 합친 피드 항목입니다.
 type FeedItem =
   | { kind: "record"; sortKey: string; record: StudyRecord }
@@ -49,7 +51,7 @@ export function StudentRecordsListView({
 }) {
   const approvedCount = records.filter((r) => r.status === "approved").length;
   const feedbackCount = records.filter(
-    (r) => r.status === "approved" && r.encouragement_message,
+    (r) => r.status === "approved" && r.encouragement_message && r.encouragement_message !== AUTO_STAMP_MESSAGE,
   ).length;
 
   const feed: FeedItem[] = [
@@ -79,12 +81,12 @@ export function StudentRecordsListView({
 
         <div className="rounded-2xl border-2 border-white/70 bg-white/70 p-4 shadow-md backdrop-blur">
           <h1 className="flex items-center gap-2 text-lg font-bold text-purple-700">
-            <NotebookPen size={20} className="text-rose-500" /> 내 학습 기록 &amp; 멘토 피드백
+            <NotebookPen size={20} className="text-rose-500" /> 내 학습 기록
           </h1>
           <p className="text-sm text-gray-500">
             전체 {records.length}일 · 도장 {approvedCount + stampAwards.length}개
-            {stampAwards.length > 0 && ` (특별 도장 ${stampAwards.length}개 포함)`} · 멘토
-            피드백 {feedbackCount}건
+            {stampAwards.length > 0 && ` (특별 도장 ${stampAwards.length}개 포함)`}
+            {feedbackCount > 0 && ` · 메시지 ${feedbackCount}건`}
           </p>
         </div>
 
@@ -99,7 +101,7 @@ export function StudentRecordsListView({
                 >
                   <Gift size={16} className="mt-0.5 shrink-0 text-amber-500" />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-amber-800">🎁 멘토님의 특별 도장</p>
+                    <p className="text-sm font-bold text-amber-800">🎁 특별 도장</p>
                     <p className="mt-0.5 text-sm text-amber-900">{a.reason}</p>
                     <p className="mt-1 text-[11px] text-amber-600">
                       {formatDateTime(a.awarded_at) ?? ""}
@@ -143,7 +145,7 @@ export function StudentRecordsListView({
 
                 {hasFeedback && (
                   <p className="mt-2 flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-600">
-                    <MessageCircle size={12} /> 멘토 피드백이 도착했어요
+                    <MessageCircle size={12} /> {r.encouragement_message === AUTO_STAMP_MESSAGE ? "💮 참 잘했어요 도장" : "메시지가 있어요"}
                   </p>
                 )}
               </Link>
@@ -251,7 +253,7 @@ export function StudentRecordDetailView({
                 <MessageCircleQuestion size={16} className="mt-0.5 shrink-0 text-violet-500" />
                 <div>
                   <p className="text-xs font-semibold text-violet-700">
-                    내가 남긴 한마디 &amp; 질문
+                    내가 남긴 한 줄 소감
                   </p>
                   <p className="mt-0.5 whitespace-pre-wrap text-sm text-violet-900">
                     {record.student_note}
@@ -262,10 +264,10 @@ export function StudentRecordDetailView({
           </div>
         </article>
 
-        {/* 멘토 피드백 */}
+        {/* 받은 도장 · 메시지 */}
         <section className="rounded-2xl border-2 border-rose-200 bg-rose-50/70 p-4 shadow-md backdrop-blur sm:p-5">
           <h2 className="flex items-center gap-1.5 text-base font-bold text-rose-700">
-            <MessageCircle size={16} /> 멘토 피드백
+            <MessageCircle size={16} /> 받은 도장 &amp; 메시지
           </h2>
 
           {record.status === "approved" && record.encouragement_message ? (
@@ -276,7 +278,7 @@ export function StudentRecordDetailView({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-rose-500">
                 <span className="flex items-center gap-1">
                   <BookOpenCheck size={12} />
-                  {reviewerName ? `${reviewerName} 멘토` : record.manual_override ? "관리자 선생님" : "담당 멘토"}
+                  {reviewerName ? `${reviewerName} 멘토` : record.manual_override ? "관리자 선생님" : "자동 도장"}
                 </span>
                 {reviewedLabel && (
                   <span className="flex items-center gap-1">
@@ -287,11 +289,11 @@ export function StudentRecordDetailView({
             </div>
           ) : record.status === "submitted" ? (
             <p className="mt-3 rounded-xl bg-white/70 p-3 text-sm text-amber-700">
-              멘토 승인을 기다리고 있어요. 곧 피드백이 도착할 거예요! ⏳
+              도장을 찍고 있어요. 잠시 후 새로고침해 보세요! ⏳
             </p>
           ) : (
             <p className="mt-3 rounded-xl bg-white/70 p-3 text-sm text-gray-500">
-              아직 멘토 피드백이 없는 날이에요.
+              마감(공부 인증)을 제출하면 도장이 찍혀요.
             </p>
           )}
         </section>

@@ -1,169 +1,40 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/isConfigured";
-import { getSignedPhotoUrl } from "@/lib/supabase/storage";
-import { currentStudyDateStr } from "@/lib/date";
-import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
-import {
-  RealMentorView,
-  type StudentWithRecord,
-} from "@/components/mentor/real/RealMentorView";
-import type { Database } from "@/lib/supabase/types";
+import { RealTopBar } from "@/components/RealTopBar";
 
-type StudyRecord = Database["public"]["Tables"]["study_records"]["Row"];
-
-export default async function MentorPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ date?: string }>;
-}) {
+// 멘토링은 끝났어요. 예전 멘토 계정으로 로그인하면 안내만 보여줍니다.
+export default async function MentorPage() {
   if (!isSupabaseConfigured) redirect("/");
 
   const supabase = await createClient();
-  const userRes = await withTimeout(
-    supabase.auth.getUser(),
-    HOME_QUERY_TIMEOUT_MS,
-    null,
-  );
-  const user = userRes?.data.user ?? null;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const profileRes = await withTimeout(
-    supabase.from("profiles").select("*").eq("id", user.id).single(),
-    HOME_QUERY_TIMEOUT_MS,
-    null,
-  );
-  const profile = profileRes?.data ?? null;
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("name, role")
+    .eq("id", user.id)
+    .single();
   if (!profile) redirect("/login");
   if (profile.role !== "mentor") redirect(`/${profile.role}`);
 
-  const linksRes = await withTimeout(
-    supabase.from("mentor_student_links").select("student_id").eq("mentor_id", user.id),
-    HOME_QUERY_TIMEOUT_MS,
-    { data: null },
-  );
-  const links = linksRes.data;
-  const studentIds = (links ?? []).map((l) => l.student_id);
-
-  const date = currentStudyDateStr();
-
-  const { date: rawBrowseDate } = await searchParams;
-  const browseDate =
-    rawBrowseDate && /^\d{4}-\d{2}-\d{2}$/.test(rawBrowseDate) ? rawBrowseDate : null;
-
-  const [studentsRes, recordsRes, pastPendingRes, browseRecordsRes] = await Promise.all([
-    withTimeout(
-      Promise.resolve(
-        studentIds.length
-          ? supabase.from("profiles").select("*").in("id", studentIds).order("username")
-          : { data: [] as (typeof profile)[] },
-      ),
-      HOME_QUERY_TIMEOUT_MS,
-      { data: [] as (typeof profile)[] },
-    ),
-    withTimeout(
-      Promise.resolve(
-        studentIds.length
-          ? supabase
-              .from("study_records")
-              .select("*")
-              .in("student_id", studentIds)
-              .eq("record_date", date)
-          : { data: [] as StudyRecord[] },
-      ),
-      HOME_QUERY_TIMEOUT_MS,
-      { data: [] as StudyRecord[] },
-    ),
-    // 지난 날짜 중 아직 '승인 대기(submitted)'인 기록 = 멘토가 도장을 못 찍고 넘어간 것들
-    withTimeout(
-      Promise.resolve(
-        studentIds.length
-          ? supabase
-              .from("study_records")
-              .select("*")
-              .in("student_id", studentIds)
-              .eq("status", "submitted")
-              .lt("record_date", date)
-              .order("record_date", { ascending: false })
-          : { data: [] as StudyRecord[] },
-      ),
-      HOME_QUERY_TIMEOUT_MS,
-      { data: [] as StudyRecord[] },
-    ),
-    // 날짜별 조회: ?date= 로 지정한 특정 날짜의 담당 학생 전체 기록
-    withTimeout(
-      Promise.resolve(
-        browseDate && studentIds.length
-          ? supabase
-              .from("study_records")
-              .select("*")
-              .in("student_id", studentIds)
-              .eq("record_date", browseDate)
-          : { data: [] as StudyRecord[] },
-      ),
-      HOME_QUERY_TIMEOUT_MS,
-      { data: [] as StudyRecord[] },
-    ),
-  ]);
-
-  const studentProfiles = studentsRes.data ?? [];
-  const studentById = new Map(studentProfiles.map((s) => [s.id, s]));
-
-  async function toEntry(record: StudyRecord, fallbackProfileId: string): Promise<StudentWithRecord | null> {
-    const student = studentById.get(record.student_id) ?? studentById.get(fallbackProfileId);
-    if (!student) return null;
-    const [plannerPhotoUrl, studyPhotoUrl] = await Promise.all([
-      getSignedPhotoUrl(supabase, record.planner_photo_url),
-      getSignedPhotoUrl(supabase, record.study_photo_url),
-    ]);
-    return { profile: student, record, plannerPhotoUrl, studyPhotoUrl };
-  }
-
-  const records = recordsRes.data ?? [];
-  const students: StudentWithRecord[] = await Promise.all(
-    studentProfiles.map(async (s) => {
-      const record = records.find((r) => r.student_id === s.id) ?? null;
-      const [plannerPhotoUrl, studyPhotoUrl] = await Promise.all([
-        getSignedPhotoUrl(supabase, record?.planner_photo_url),
-        getSignedPhotoUrl(supabase, record?.study_photo_url),
-      ]);
-      return { profile: s, record, plannerPhotoUrl, studyPhotoUrl };
-    }),
-  );
-
-  const pastPendingRaw = await Promise.all(
-    (pastPendingRes.data ?? []).map((r) => toEntry(r, r.student_id)),
-  );
-  const pastPending = pastPendingRaw
-    .filter((e): e is StudentWithRecord => e !== null)
-    .sort((a, b) => {
-      const d = (b.record?.record_date ?? "").localeCompare(a.record?.record_date ?? "");
-      return d !== 0 ? d : a.profile.name.localeCompare(b.profile.name);
-    });
-
-  let browseEntries: StudentWithRecord[] = [];
-  if (browseDate) {
-    const browseRecords = browseRecordsRes.data ?? [];
-    browseEntries = await Promise.all(
-      studentProfiles.map(async (s) => {
-        const record = browseRecords.find((r) => r.student_id === s.id) ?? null;
-        const [plannerPhotoUrl, studyPhotoUrl] = await Promise.all([
-          getSignedPhotoUrl(supabase, record?.planner_photo_url),
-          getSignedPhotoUrl(supabase, record?.study_photo_url),
-        ]);
-        return { profile: s, record, plannerPhotoUrl, studyPhotoUrl };
-      }),
-    );
-  }
-
   return (
-    <RealMentorView
-      mentor={profile}
-      students={students}
-      date={date}
-      pastPending={pastPending}
-      browseDate={browseDate}
-      browseEntries={browseEntries}
-    />
+    <div>
+      <RealTopBar name={profile.name} roleLabel="멘토" />
+      <main className="mx-auto max-w-md px-4 pt-10 text-center">
+        <div className="rounded-2xl border-2 border-white/70 bg-white/85 p-6 shadow-md backdrop-blur">
+          <p className="text-4xl">💐</p>
+          <h1 className="mt-3 text-lg font-bold text-purple-700">송백실 멘토링이 끝났어요</h1>
+          <p className="mt-2 text-sm leading-relaxed text-gray-600">
+            그동안 후배들의 공부를 응원해 줘서 정말 고마워요.
+            <br />
+            이제 학생들은 공부를 인증하면 도장을 바로 받아요.
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }

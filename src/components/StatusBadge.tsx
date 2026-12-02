@@ -16,12 +16,12 @@ const STATUS_MAP: Record<
     icon: PlayCircle,
   },
   submitted: {
-    label: "승인 대기",
+    label: "도장 찍는 중",
     className: "bg-amber-50 text-amber-600",
     icon: Hourglass,
   },
   approved: {
-    label: "승인 완료",
+    label: "인증 완료",
     className: "bg-green-50 text-green-700",
     icon: CheckCircle2,
   },

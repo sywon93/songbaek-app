@@ -91,7 +91,7 @@ export function AdminRecordsView({
 }
 
 function RecordRow({ entry, date }: { entry: AdminRecordEntry; date: string }) {
-  const { profile: student, record, mentorName } = entry;
+  const { profile: student, record } = entry;
   const status: RecordStatus = record?.status ?? "none";
   const [expanded, setExpanded] = useState(false);
   const [message, setMessage] = useState("");
@@ -139,7 +139,7 @@ function RecordRow({ entry, date }: { entry: AdminRecordEntry; date: string }) {
         <div className="flex-1">
           <p className="text-sm font-semibold text-gray-800">{student.name}</p>
           <p className="text-xs text-gray-400">
-            학번 {student.username ?? "미지정"} · 멘토 {mentorName ?? "미배정"}
+            학번 {student.username ?? "미지정"}
           </p>
         </div>
         {record?.manual_override && status === "approved" && (

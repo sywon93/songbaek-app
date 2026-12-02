@@ -2,17 +2,16 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
   Clock,
+  Flame,
   Gift,
-  Hourglass,
   Lock,
   MapPin,
   Megaphone,
-  MessageCircle,
   MessageCircleQuestion,
   NotebookPen,
   Pin,
@@ -26,6 +25,7 @@ import { PhotoUploader } from "@/components/ui/PhotoUploader";
 import { RealTopBar } from "@/components/RealTopBar";
 import { startNextRound, startToday, submitToday } from "@/lib/actions/study";
 import { formatSeoulDateTime } from "@/lib/date";
+import type { EarnedReward } from "@/lib/rewards";
 import { friendlyErrorMessage } from "@/components/ui/Toast";
 import type { Database } from "@/lib/supabase/types";
 
@@ -47,9 +47,9 @@ type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 type StudyRecord = Database["public"]["Tables"]["study_records"]["Row"];
 
 const REWARD_TIERS = [
-  { count: 7, icon: "🎁", stage: "1차", bg: "from-orange-200 via-amber-200 to-orange-300", ring: "ring-orange-300", border: "border-amber-300" },
-  { count: 15, icon: "🎁", stage: "2차", bg: "from-slate-100 via-violet-100 to-slate-200", ring: "ring-violet-300", border: "border-violet-300" },
-  { count: 20, icon: "🎁", stage: "3차", bg: "from-yellow-200 via-amber-200 to-yellow-300", ring: "ring-yellow-300", border: "border-yellow-300" },
+  { count: 3, icon: "🎁", stage: "1차", bg: "from-orange-200 via-amber-200 to-orange-300", ring: "ring-orange-300", border: "border-amber-300" },
+  { count: 5, icon: "🎁", stage: "2차", bg: "from-slate-100 via-violet-100 to-slate-200", ring: "ring-violet-300", border: "border-violet-300" },
+  { count: 7, icon: "🎁", stage: "3차", bg: "from-yellow-200 via-amber-200 to-yellow-300", ring: "ring-yellow-300", border: "border-yellow-300" },
 ];
 
 const STAMP_PALETTE = [
@@ -66,26 +66,44 @@ export function RealStudentView({
   plannerPhotoUrl,
   studyPhotoUrl,
   notices,
-  reviewerName,
   recentAwards,
+  streak,
+  pendingGifts,
 }: {
   profile: Profile;
   record: StudyRecord | null;
   plannerPhotoUrl: string | null;
   studyPhotoUrl: string | null;
   notices: NoticePreview[] | null | undefined;
-  reviewerName: string | null;
   recentAwards: StampAward[] | null | undefined;
+  streak: number;
+  pendingGifts: EarnedReward[];
 }) {
   const { stamp_count: stampCount, stamp_goal: stampGoal, round } = profile;
   const achieved = stampCount >= stampGoal;
   const [pending, startTransitionFn] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [showCelebration, setShowCelebration] = useState(achieved);
+  const [showCelebration, setShowCelebration] = useState(false);
+
+  // 새로 받을 선물이 생겼을 때 한 번만 축하 창을 띄웁니다(폰마다 기억).
+  const latestGift = pendingGifts.at(-1);
+  const latestGiftKey = latestGift ? `${profile.id}:${latestGift.round}:${latestGift.stage}` : null;
+  useEffect(() => {
+    if (!latestGiftKey) return;
+    try {
+      if (localStorage.getItem("songbaek:lastGiftSeen") === latestGiftKey) return;
+    } catch {}
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem("songbaek:lastGiftSeen", latestGiftKey);
+      } catch {}
+      setShowCelebration(true);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [latestGiftKey]);
 
   const cells = Array.from({ length: stampGoal }, (_, i) => i < stampCount);
   const tiers = REWARD_TIERS.filter((t) => t.count <= stampGoal);
-  const currentStage = [...tiers].reverse().find((t) => stampCount >= t.count);
   const status = record?.status ?? "none";
 
   const run = (fn: () => Promise<void>) => {
@@ -111,7 +129,15 @@ export function RealStudentView({
           <p className="text-sm text-gray-500">
             학번 {profile.username ?? "미지정"} · 오늘도 화이팅! 🌸
           </p>
+          <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 text-xs font-bold text-orange-600">
+            <Flame size={14} className="text-orange-500" />
+            {streak > 0
+              ? `${streak}일 연속 공부 인증 중!${status === "approved" ? "" : " 오늘도 이어가요"}`
+              : "오늘 인증하면 연속 기록이 시작돼요"}
+          </p>
         </div>
+
+        {pendingGifts.length > 0 && <GiftAlert gifts={pendingGifts} />}
 
         {error && (
           <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-500">
@@ -127,8 +153,8 @@ export function RealStudentView({
         >
           <NotebookPen size={18} className="shrink-0 text-rose-500" />
           <div className="flex-1">
-            <p className="text-sm font-bold text-gray-800">내 학습 기록 &amp; 멘토 피드백</p>
-            <p className="text-[11px] text-gray-400">지난 학습 일지와 멘토가 남긴 피드백을 모아봐요</p>
+            <p className="text-sm font-bold text-gray-800">내 학습 기록</p>
+            <p className="text-[11px] text-gray-400">지금까지 인증한 공부 일지를 모아봐요</p>
           </div>
           <span className="shrink-0 text-[11px] font-medium text-gray-400">전체보기 →</span>
         </Link>
@@ -147,7 +173,7 @@ export function RealStudentView({
             </span>
           </div>
 
-          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {cells.map((filled, i) => {
               const position = i + 1;
               const tier = tiers.find((t) => t.count === position);
@@ -158,19 +184,19 @@ export function RealStudentView({
                 return (
                   <div
                     key={i}
-                    className={`relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-dashed ${tier.border} ${
+                    className={`relative flex aspect-square flex-col items-center justify-center gap-0.5 rounded-xl border-2 sm:rounded-2xl border-dashed ${tier.border} ${
                       filled
                         ? `border-solid bg-gradient-to-br ${tier.bg} shadow-lg ring-4 ring-offset-1 ${tier.ring} animate-stamp-pop`
                         : "bg-white/50"
                     }`}
                   >
-                    <span className={`leading-none drop-shadow-md ${filled ? "animate-sparkle text-4xl sm:text-5xl" : "text-3xl opacity-50"}`}>
+                    <span className={`leading-none drop-shadow-md ${filled ? "animate-sparkle text-2xl sm:text-4xl" : "text-xl opacity-50 sm:text-3xl"}`}>
                       {tier.icon}
                     </span>
                     <span className={`text-[10px] font-bold leading-none ${filled ? "text-white" : "text-slate-800"}`}>
                       {tier.count}개
                     </span>
-                    {filled && <Sparkles size={18} className="absolute -right-1.5 -top-1.5 text-yellow-400 animate-sparkle" />}
+                    {filled && <Sparkles size={14} className="absolute -right-1 -top-1 text-yellow-400 animate-sparkle" />}
                   </div>
                 );
               }
@@ -178,15 +204,15 @@ export function RealStudentView({
               return (
                 <div
                   key={i}
-                  className={`flex aspect-square items-center justify-center rounded-2xl border-2 text-xl font-bold text-gray-300 ${
+                  className={`flex aspect-square items-center justify-center rounded-xl border-2 text-base font-bold text-gray-300 sm:rounded-2xl sm:text-xl ${
                     filled
                       ? `border-transparent bg-gradient-to-br ${palette.bg} shadow-lg ${tilt} animate-stamp-pop`
                       : `border-dashed ${palette.border} bg-white/50`
                   }`}
                 >
                   {filled ? (
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-white/90 sm:h-11 sm:w-11">
-                      <BadgeCheck size={20} strokeWidth={2.5} className="text-white drop-shadow sm:size-6" />
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-white/90 sm:h-11 sm:w-11 sm:border-[3px]">
+                      <BadgeCheck size={16} strokeWidth={2.5} className="text-white drop-shadow sm:size-6" />
                     </div>
                   ) : (
                     position
@@ -204,10 +230,14 @@ export function RealStudentView({
             ))}
           </div>
 
-          {currentStage && (
+          <p className="mt-2 text-center text-[11px] text-gray-400">
+            도장 3개 · 5개 · 7개마다 학용품 선물! 7개를 채우면 새 도장판이 시작돼요.
+          </p>
+
+          {achieved && (
             <div className="mt-4 rounded-2xl bg-gradient-to-br from-rose-300 via-orange-300 to-amber-300 p-4 text-white shadow-md">
               <p className="flex items-center gap-2 font-bold">
-                🎁 {currentStage.stage} 보상 달성! 교무실에 와서 선물을 받아가세요!
+                🎉 {round}회차 도장판 완성! 새 도장판으로 계속 모아요
               </p>
               {achieved && (
                 <button
@@ -225,13 +255,11 @@ export function RealStudentView({
           <Modal open={showCelebration} onClose={() => setShowCelebration(false)}>
             <div className="flex flex-col items-center text-center">
               <span className="mb-2 text-4xl animate-sparkle">🎁</span>
-              <h3 className="text-lg font-bold text-purple-700">
-                {currentStage ? `${currentStage.stage} 보상 달성! 🎉` : "축하합니다! 🎉"}
-              </h3>
+              <h3 className="text-lg font-bold text-purple-700">선물 받을 시간! 🎉</h3>
               <p className="mt-1 text-sm text-gray-600">
-                도장 {currentStage ? currentStage.count : stampGoal}개를 모았어요!
+                {latestGift ? `${latestGift.round}회차 도장 ${latestGift.count}개를 모았어요!` : "도장을 모았어요!"}
                 <br />
-                1학년부 교무실로 찾아와 선물을 받아가세요!
+                1학년부 교무실로 찾아와 선물 {pendingGifts.length}개를 받아가세요!
               </p>
               <div className="mt-4 flex w-full items-start gap-2 rounded-2xl bg-rose-50 p-3 text-left text-sm text-gray-700">
                 <MapPin size={18} className="mt-0.5 shrink-0 text-rose-400" />
@@ -306,9 +334,10 @@ export function RealStudentView({
                   status === "approved" ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
                 }`}
               >
-                {status === "approved" ? <CheckCircle2 size={16} /> : <Hourglass size={16} />}
-                {status === "approved" ? "멘토 승인 완료! 도장을 받았어요." : "제출 완료! 멘토 승인을 기다리고 있어요."}
+                <CheckCircle2 size={16} />
+                {status === "approved" ? "인증 완료! 도장을 받았어요." : "제출 완료! 도장을 찍고 있어요..."}
               </div>
+              {status === "approved" && <GoodJobStamp />}
               <div className="flex gap-3">
                 {studyPhotoUrl && (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -325,29 +354,8 @@ export function RealStudentView({
                 <div className="flex items-start gap-2 rounded-xl bg-violet-50 p-3">
                   <MessageCircleQuestion size={16} className="mt-0.5 shrink-0 text-violet-500" />
                   <div>
-                    <p className="text-xs font-semibold text-violet-700">오늘의 한마디 &amp; 질문</p>
+                    <p className="text-xs font-semibold text-violet-700">오늘의 한 줄 소감</p>
                     <p className="mt-0.5 text-sm text-violet-900">{record.student_note}</p>
-                  </div>
-                </div>
-              )}
-              {status === "approved" && record.encouragement_message && (
-                <div className="flex items-start gap-2 rounded-xl bg-rose-50 p-3">
-                  <MessageCircle size={16} className="mt-0.5 shrink-0 text-rose-500" />
-                  <div>
-                    <p className="text-xs font-semibold text-rose-700">멘토의 답장</p>
-                    <p className="mt-0.5 whitespace-pre-wrap text-sm text-rose-900">
-                      {record.encouragement_message}
-                    </p>
-                    <p className="mt-1 text-[11px] text-rose-400">
-                      {reviewerName
-                        ? `${reviewerName} 멘토`
-                        : record.manual_override
-                          ? "관리자 선생님"
-                          : "담당 멘토"}
-                      {record.reviewed_at
-                        ? ` · ${formatSeoulDateTime(record.reviewed_at) ?? ""}`
-                        : ""}
-                    </p>
                   </div>
                 </div>
               )}
@@ -360,7 +368,7 @@ export function RealStudentView({
   );
 }
 
-// 멘토가 "도장 선물하기"로 부여한 보너스 도장을 가장 최근 것부터 보여줍니다.
+// "도장 선물하기"로 부여된 보너스 도장을 가장 최근 것부터 보여줍니다.
 // 갑자기 도장이 늘어나 당황하지 않도록, 도장판 바로 아래(가장 먼저 눈에
 // 띄는 자리)에서 사유를 명확히 알려줍니다. 전체 이력은 "내 학습 기록" 쪽에서도
 // 볼 수 있어요.
@@ -377,7 +385,7 @@ function RecentAwardsSection({ awards }: { awards: StampAward[] | null | undefin
         >
           <Gift size={18} className="mt-0.5 shrink-0 text-amber-500" />
           <div>
-            <p className="text-sm font-bold text-amber-800">🎁 멘토님의 특별 도장</p>
+            <p className="text-sm font-bold text-amber-800">🎁 선생님의 특별 도장</p>
             <p className="mt-0.5 text-sm text-amber-900">{a.reason}</p>
             <p className="mt-1 text-[11px] text-amber-600">
               {formatSeoulDateTime(a.awarded_at) ?? ""}
@@ -386,6 +394,44 @@ function RecentAwardsSection({ awards }: { awards: StampAward[] | null | undefin
         </div>
       ))}
     </section>
+  );
+}
+
+// 받을 자격이 생겼는데 아직 안 받아 간 선물. 선생님이 "선물 수령 체크"에서
+// 체크하면 사라집니다.
+function GiftAlert({ gifts }: { gifts: EarnedReward[] }) {
+  return (
+    <section className="rounded-2xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 to-orange-50 p-4 shadow-md">
+      <p className="flex items-center gap-1.5 text-base font-bold text-amber-800">
+        <Gift size={18} className="animate-sparkle text-amber-500" /> 받아 갈 선물이 {gifts.length}개 있어요!
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {gifts.map((g) => (
+          <span
+            key={`${g.round}:${g.stage}`}
+            className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-amber-700 shadow-sm"
+          >
+            🎁 {g.round}회차 · 도장 {g.count}개
+          </span>
+        ))}
+      </div>
+      <p className="mt-2 flex items-center gap-1 text-xs text-amber-700">
+        <MapPin size={13} /> 1학년부 교무실(본관 2층)로 와서 받아 가세요 · 평일 08:00~17:00
+      </p>
+    </section>
+  );
+}
+
+// 학습 마감을 제출하면 자동으로 찍히는 "참 잘했어요" 도장.
+function GoodJobStamp() {
+  return (
+    <div className="flex justify-center py-1">
+      <div className="flex h-24 w-24 -rotate-12 animate-stamp-pop flex-col items-center justify-center rounded-full border-[5px] border-double border-rose-500 text-rose-500">
+        <span className="text-[11px] font-bold leading-tight">참</span>
+        <span className="text-lg font-black leading-tight">잘했어요</span>
+        <span className="text-base leading-tight">💮</span>
+      </div>
+    </div>
   );
 }
 
@@ -487,7 +533,7 @@ function EndForm({
       </div>
       <div>
         <label className="mb-1 flex items-center gap-1 text-xs font-medium text-gray-500">
-          📝 오늘 공부 요약 &amp; 멘토에게 물어보고 싶은 점
+          📝 오늘의 한 줄 소감 (선택)
         </label>
         <textarea
           value={note}

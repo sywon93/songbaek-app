@@ -2,8 +2,9 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/isConfigured";
 import { getSignedPhotoUrl } from "@/lib/supabase/storage";
-import { currentStudyDateStr } from "@/lib/date";
+import { currentStudyDateStr, studyStreak } from "@/lib/date";
 import { HOME_QUERY_TIMEOUT_MS, withTimeout } from "@/lib/async/withTimeout";
+import { unclaimedRewards } from "@/lib/rewards";
 import { RealStudentView } from "@/components/student/real/RealStudentView";
 
 export default async function StudentPage() {
@@ -40,8 +41,12 @@ export default async function StudentPage() {
   );
   const record = recordRes.data ?? null;
 
+  // 연속 인증 계산용으로 최근 120일 인증 날짜만 가져옵니다.
+  const since = new Date(`${date}T00:00:00Z`);
+  since.setUTCDate(since.getUTCDate() - 120);
+
   // 부가 조회들: 하나라도 느리거나 실패해도 홈 화면은 뜨도록 각각 timeout + 빈 값 처리.
-  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, reviewerRes, recentAwardsRes] =
+  const [plannerPhotoUrl, studyPhotoUrl, noticesRes, recentAwardsRes, doneRes, claimsRes] =
     await Promise.all([
       withTimeout(getSignedPhotoUrl(supabase, record?.planner_photo_url), HOME_QUERY_TIMEOUT_MS, null),
       withTimeout(getSignedPhotoUrl(supabase, record?.study_photo_url), HOME_QUERY_TIMEOUT_MS, null),
@@ -55,17 +60,7 @@ export default async function StudentPage() {
         HOME_QUERY_TIMEOUT_MS,
         { data: null },
       ),
-      withTimeout(
-        Promise.resolve(
-          record?.reviewed_by
-            ? supabase.from("profiles").select("name").eq("id", record.reviewed_by).maybeSingle()
-            : { data: null },
-        ),
-        HOME_QUERY_TIMEOUT_MS,
-        { data: null },
-      ),
-      // 멘토가 "도장 선물하기"로 최근에 부여한 보너스 도장. 도장판 바로
-      // 아래에서 "왜 갑자기 도장이 늘었는지"를 바로 알 수 있게 보여줍니다.
+      // 선생님이 "도장 선물하기"로 준 보너스 도장(최근 3개).
       withTimeout(
         supabase
           .from("stamp_awards")
@@ -76,12 +71,34 @@ export default async function StudentPage() {
         HOME_QUERY_TIMEOUT_MS,
         { data: null },
       ),
+      withTimeout(
+        supabase
+          .from("study_records")
+          .select("record_date")
+          .eq("student_id", user.id)
+          .eq("status", "approved")
+          .gte("record_date", since.toISOString().slice(0, 10)),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null },
+      ),
+      withTimeout(
+        supabase.from("reward_claims").select("round, stage").eq("student_id", user.id),
+        HOME_QUERY_TIMEOUT_MS,
+        { data: null, error: null },
+      ),
     ]);
 
   // RPC/조회 결과가 실패·타임아웃하면 data 가 null 이거나 예상 밖의 형태일 수
   // 있으므로, 클라이언트 컴포넌트에 넘기기 전에 항상 배열로 정규화합니다.
   const notices = Array.isArray(noticesRes?.data) ? noticesRes.data : [];
   const recentAwards = Array.isArray(recentAwardsRes?.data) ? recentAwardsRes.data : [];
+  const doneDates = Array.isArray(doneRes?.data) ? doneRes.data.map((r) => r.record_date) : [];
+  const streak = studyStreak(doneDates, date);
+  // 수령 기록을 못 불러왔으면 "받을 선물" 알림을 잘못 띄우지 않도록 비워 둡니다.
+  const pendingGifts =
+    Array.isArray(claimsRes?.data) && !claimsRes.error
+      ? unclaimedRewards(profile, claimsRes.data)
+      : [];
 
   return (
     <RealStudentView
@@ -90,8 +107,9 @@ export default async function StudentPage() {
       plannerPhotoUrl={plannerPhotoUrl}
       studyPhotoUrl={studyPhotoUrl}
       notices={notices}
-      reviewerName={reviewerRes.data?.name ?? null}
       recentAwards={recentAwards}
+      streak={streak}
+      pendingGifts={pendingGifts}
     />
   );
 }

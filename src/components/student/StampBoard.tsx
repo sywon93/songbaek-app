@@ -8,7 +8,7 @@ import type { Student } from "@/lib/mock/types";
 
 const REWARD_TIERS = [
   {
-    count: 7,
+    count: 3,
     icon: "🎁",
     stage: "1차",
     bg: "from-orange-200 via-amber-200 to-orange-300",
@@ -16,7 +16,7 @@ const REWARD_TIERS = [
     border: "border-amber-300",
   },
   {
-    count: 15,
+    count: 5,
     icon: "🎁",
     stage: "2차",
     bg: "from-slate-100 via-violet-100 to-slate-200",
@@ -24,7 +24,7 @@ const REWARD_TIERS = [
     border: "border-violet-300",
   },
   {
-    count: 20,
+    count: 7,
     icon: "🎁",
     stage: "3차",
     bg: "from-yellow-200 via-amber-200 to-yellow-300",

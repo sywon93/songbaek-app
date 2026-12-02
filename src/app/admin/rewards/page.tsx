@@ -25,6 +25,7 @@ export default async function AdminRewardsPage() {
       .from("profiles")
       .select("id, name, username, round, stamp_count, stamp_goal")
       .eq("role", "student")
+      .eq("is_approved", true)
       .order("username"),
     supabase.from("reward_claims").select("student_id, round, stage, claimed_at"),
   ]);

@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isValidStudentUsername, isValidUsername, usernameToEmail } from "@/lib/auth/username";
-import type { Weekday } from "@/lib/supabase/types";
 
 export interface AdminActionState {
   error?: string;
@@ -61,37 +60,6 @@ export async function createStudent(
   return { success: `${name} 학생 계정을 만들었어요. (학번 ${studentId})` };
 }
 
-export async function createMentor(
-  _prev: AdminActionState | null,
-  formData: FormData,
-): Promise<AdminActionState> {
-  try {
-    await requireAdmin();
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
-
-  const name = String(formData.get("name") ?? "").trim();
-  const username = String(formData.get("username") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-
-  if (!name || !isValidUsername(username) || password.length < 6) {
-    return { error: "이름/아이디(영문 소문자·숫자·밑줄 3~20자)/비밀번호(6자 이상)를 모두 입력해주세요." };
-  }
-
-  const admin = createAdminClient();
-  const { error } = await admin.auth.admin.createUser({
-    email: usernameToEmail(username),
-    password,
-    email_confirm: true,
-    user_metadata: { role: "mentor", name, username },
-  });
-  if (error) return { error: `멘토 계정 생성 실패: ${error.message}` };
-
-  revalidatePath("/admin");
-  return { success: `${name} 멘토 계정을 만들었어요. (아이디 ${username})` };
-}
-
 export async function deleteProfile(userId: string) {
   const { adminId } = await requireAdmin();
   if (userId === adminId) throw new Error("본인 계정은 삭제할 수 없어요.");
@@ -101,22 +69,20 @@ export async function deleteProfile(userId: string) {
   revalidatePath("/admin");
 }
 
-export async function assignMentor(studentId: string, mentorId: string) {
-  const { supabase, adminId } = await requireAdmin();
-  const { error } = await supabase.from("mentor_student_links").upsert(
-    { student_id: studentId, mentor_id: mentorId, created_by: adminId },
-    { onConflict: "student_id" },
-  );
-  if (error) throw new Error(error.message);
-  revalidatePath("/admin");
-}
-
-export async function unassignMentor(studentId: string) {
+// 학생 가입 신청 승인: 로그인 정지를 풀고 is_approved 를 켭니다.
+// 거절은 deleteProfile(계정 삭제)을 그대로 씁니다 → 같은 학번으로 다시 신청 가능.
+export async function approveSignup(userId: string) {
   const { supabase } = await requireAdmin();
+  const admin = createAdminClient();
+  const { error: banError } = await admin.auth.admin.updateUserById(userId, {
+    ban_duration: "none",
+  });
+  if (banError) throw new Error(banError.message);
   const { error } = await supabase
-    .from("mentor_student_links")
-    .delete()
-    .eq("student_id", studentId);
+    .from("profiles")
+    .update({ is_approved: true })
+    .eq("id", userId)
+    .eq("role", "student");
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
 }
@@ -176,16 +142,6 @@ export async function updateUsername(
   return { success: `아이디를 ${newUsername}(으)로 변경했어요.` };
 }
 
-export async function assignMentoringDay(studentId: string, day: Weekday | "") {
-  const { supabase } = await requireAdmin();
-  const { error } = await supabase
-    .from("profiles")
-    .update({ mentoring_day: day || null })
-    .eq("id", studentId);
-  if (error) throw new Error(error.message);
-  revalidatePath("/admin");
-}
-
 export async function recomputeStampCount(studentId: string) {
   const { supabase } = await requireAdmin();
   const { error } = await supabase.rpc("recompute_stamp_count", {
@@ -193,7 +149,6 @@ export async function recomputeStampCount(studentId: string) {
   });
   if (error) throw new Error(error.message);
   revalidatePath("/admin/records");
-  revalidatePath("/mentor");
   revalidatePath("/student");
 }
 
@@ -212,6 +167,5 @@ export async function adminSetStamp(payload: {
   });
   if (error) throw new Error(error.message);
   revalidatePath("/admin/records");
-  revalidatePath("/mentor");
   revalidatePath("/student");
 }
