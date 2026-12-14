@@ -10,10 +10,8 @@ export interface AuthActionState {
   success?: string;
 }
 
-// 학생 직접 가입 신청. 계정은 만들되 "정지" 상태로 두고, 선생님이 관리자
-// 화면에서 승인해야 로그인할 수 있습니다(남의 학번으로 먼저 가입하는 것 방지).
-// role 은 정하지 않습니다 → DB 트리거가 student 로, self_signup 표시를 보고
-// is_approved=false 로 만듭니다.
+// 학생 직접 가입. 2026-12-14 선생님 결정으로 승인 절차 없이 바로 로그인됩니다.
+// role 은 정하지 않습니다 → DB 트리거가 student 로 만듭니다.
 export async function signUpStudent(
   _prevState: AuthActionState | null,
   formData: FormData,
@@ -43,16 +41,15 @@ export async function signUpStudent(
     email_confirm: true,
     user_metadata: { name, username },
     app_metadata: { self_signup: true },
-    ban_duration: "876000h", // 승인 전까지 로그인 불가(약 100년, 승인 시 해제)
   });
   if (error) {
     if (error.code === "email_exists" || error.code === "user_already_exists") {
       return { error: "이미 가입(또는 신청)된 학번이에요. 본인이 아니라면 선생님께 말씀해 주세요." };
     }
-    return { error: "가입 신청에 실패했어요. 잠시 후 다시 시도해주세요." };
+    return { error: "가입에 실패했어요. 잠시 후 다시 시도해주세요." };
   }
 
-  return { success: `${name}님, 가입 신청 완료! 선생님이 승인하면 학번과 비밀번호로 로그인할 수 있어요.` };
+  return { success: `${name}님, 가입 완료! 이제 학번과 비밀번호로 로그인하세요.` };
 }
 
 export async function signInStudent(

@@ -42,7 +42,7 @@ export function LoginForm() {
             <GraduationCap size={16} /> 로그인
           </TabButton>
           <TabButton active={tab === "signup"} onClick={() => setTab("signup")}>
-            <UserPlus size={16} /> 가입 신청
+            <UserPlus size={16} /> 가입하기
           </TabButton>
         </div>
 
@@ -61,7 +61,7 @@ export function LoginForm() {
           </form>
         ) : signupState?.success ? (
           <div className="space-y-3 text-center">
-            <p className="text-3xl">📮</p>
+            <p className="text-3xl">🎉</p>
             <p className="rounded-xl bg-green-50 p-3 text-sm font-medium text-green-700">
               {signupState.success}
             </p>
@@ -86,9 +86,9 @@ export function LoginForm() {
             <Field label="비밀번호 (6자 이상)" name="password" type="password" autoComplete="new-password" />
             <Field label="비밀번호 확인" name="password2" type="password" autoComplete="new-password" />
             {signupState?.error && <ErrorText message={signupState.error} />}
-            <SubmitButton pending={signupPending} label="가입 신청하기" />
+            <SubmitButton pending={signupPending} label="가입하기" />
             <p className="text-center text-[11px] text-gray-400">
-              선생님이 확인하고 승인하면 바로 쓸 수 있어요.
+              가입하면 바로 로그인할 수 있어요.
             </p>
           </form>
         )}
